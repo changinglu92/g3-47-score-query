@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 try:
     import fcntl
@@ -29,6 +29,8 @@ NAMES_FILE = os.environ.get("G347_NAMES_FILE", os.path.join(DATA_DIR, "names.jso
 LOG_FILE = os.environ.get("G347_LOG_FILE", os.path.join(DATA_DIR, "query-log.json"))
 TEACHER_PW_FILE = os.environ.get("G347_TEACHER_PW", os.path.join(DATA_DIR, "teacher.pw"))
 SESSION_DIR = os.environ.get("G347_SESSIONS", os.path.join(DATA_DIR, "sessions"))
+SCORE_FILE = os.environ.get("G347_SCORE_FILE", os.path.join(DATA_DIR, "scores.json"))
+CURRENT_STAGE = "高三上 第三次综合考试"
 COOKIE_NAME = "g347_teacher"
 COOKIE_PATH = "/g3-47-score-query/"
 SESSION_HOURS = 12
@@ -38,6 +40,7 @@ NAME_RE = re.compile(r"^[\u4e00-\u9fffA-Za-z0-9_·•\-]{2,20}$")
 
 _login_hits: dict[str, list[float]] = {}
 _names_cache: dict = {"mtime": 0, "names": set()}
+_scores_cache: dict = {"mtime": 0, "by_name": {}}
 
 
 def now_iso() -> str:
@@ -117,6 +120,161 @@ def load_names() -> set[str]:
         except (OSError, json.JSONDecodeError, TypeError):
             pass
     return set(_names_cache["names"])
+
+
+
+FORBIDDEN_SCORE_KEYS = {
+    "准考证号",
+    "自定义考号",
+    "身份证号",
+    "idHash",
+    "hukou",
+    "password",
+    "IP",
+    "UA",
+}
+
+
+def _strip_forbidden(obj):
+    if isinstance(obj, dict):
+        return {k: _strip_forbidden(v) for k, v in obj.items() if k not in FORBIDDEN_SCORE_KEYS}
+    if isinstance(obj, list):
+        return [_strip_forbidden(x) for x in obj]
+    return obj
+
+
+def load_scores() -> dict[str, dict]:
+    """Name -> sanitized student score record. Private DATA_DIR only."""
+    try:
+        mtime = os.path.getmtime(SCORE_FILE)
+    except OSError:
+        return dict(_scores_cache["by_name"])
+    if mtime != _scores_cache["mtime"]:
+        try:
+            with open(SCORE_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            by_name: dict[str, dict] = {}
+            if isinstance(raw, list):
+                rows = raw
+            elif isinstance(raw, dict) and isinstance(raw.get("students"), list):
+                rows = raw["students"]
+            else:
+                rows = []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or "").strip()
+                if not name:
+                    continue
+                by_name[name] = _strip_forbidden(item)
+            _scores_cache["mtime"] = mtime
+            _scores_cache["by_name"] = by_name
+        except (OSError, json.JSONDecodeError, TypeError):
+            pass
+    return dict(_scores_cache["by_name"])
+
+
+def _is_blank(v) -> bool:
+    return v is None or v == "" or v == "-" or v == "—"
+
+
+def _is_absent(v) -> bool:
+    if _is_blank(v):
+        return False
+    return "缺考" in str(v)
+
+
+def _numish(v):
+    if _is_blank(v) or _is_absent(v):
+        return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return v
+    try:
+        return float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _subject(label: str, score, rank, delta) -> dict:
+    return {
+        "name": label,
+        "score": None if _is_blank(score) else score,
+        "rank": None if _is_blank(rank) else rank,
+        "delta": None if _is_blank(delta) else delta,
+        "absent": _is_absent(score),
+    }
+
+
+def build_student_view(rec: dict) -> dict:
+    latest = rec.get("latest") if isinstance(rec.get("latest"), dict) else {}
+    exams = rec.get("exams") if isinstance(rec.get("exams"), list) else []
+    has_third = any(isinstance(e, dict) and e.get("阶段") == CURRENT_STAGE for e in exams)
+    lang_label = str(rec.get("langLabel") or latest.get("选考科目") or "").strip()
+    # Prefer explicit langLabel (英语/日语)
+    lang = str(rec.get("langLabel") or "").strip() or "英语"
+    class_name = str(latest.get("班级") or "").strip()
+    electives = str(latest.get("选考科目") or "").strip()
+
+    total = latest.get("总分")
+    absent = _is_absent(total)
+    # 缺考学生可能只有 latest、没有写入 exams 场次
+    has_record = bool(has_third) or absent or not _is_blank(total)
+    has_scores = has_record and not absent and _numish(total) is not None
+
+    subjects = [
+        _subject("语文", latest.get("语文"), latest.get("语文级排"), latest.get("语文进退步")),
+        _subject("数学", latest.get("数学"), latest.get("数学级排"), latest.get("数学进退步")),
+    ]
+    if lang == "日语" or (not _is_blank(latest.get("日语")) and _is_blank(latest.get("英语总分"))):
+        subjects.append(_subject("日语", latest.get("日语"), latest.get("日语级排"), latest.get("日语进退步")))
+        lang = "日语"
+    else:
+        subjects.append(
+            _subject("英语", latest.get("英语总分"), latest.get("英语总分级排"), latest.get("英语总分进退步"))
+        )
+        lang = "英语"
+    subjects.append(_subject("历史", latest.get("历史"), latest.get("历史级排"), latest.get("历史进退步")))
+    subjects.append(_subject("政治", latest.get("政治"), latest.get("政治级排"), latest.get("政治进退步")))
+    if not _is_blank(latest.get("生物学")) or "生" in electives:
+        subjects.append(_subject("生物", latest.get("生物学"), latest.get("生物级排"), latest.get("生物进退步")))
+    if not _is_blank(latest.get("化学")) or "化" in electives:
+        subjects.append(_subject("化学", latest.get("化学"), latest.get("化学级排"), latest.get("化学进退步")))
+
+    total_num = _numish(total)
+    cut = None
+    if total_num is not None:
+        cut = {
+            "doubleFirst": {"line": 589, "diff": round(total_num - 589, 2)},
+            "specialControl": {"line": 528, "diff": round(total_num - 528, 2)},
+            "undergrad": {"line": 323, "diff": round(total_num - 323, 2)},
+            "note": "历史方向选考总分对照",
+        }
+
+    return {
+        "ok": True,
+        "name": str(rec.get("name") or ""),
+        "langLabel": lang,
+        "className": class_name,
+        "electives": electives,
+        "examLabel": "第三次综合",
+        "examStage": CURRENT_STAGE,
+        "hasRecord": has_record,
+        "hasScores": has_scores,
+        "absent": bool(absent) if has_record else False,
+        "message": (
+            "本次缺考/暂无成绩"
+            if (has_record and absent) or not has_record
+            else ""
+        ),
+        "latest": {
+            "total": None if _is_blank(total) else total,
+            "rank": None if _is_blank(latest.get("总分级排")) else latest.get("总分级排"),
+            "delta": None if _is_blank(latest.get("总分进退步")) else latest.get("总分进退步"),
+            "absent": bool(absent),
+            "subjects": subjects,
+        },
+        "cutLines": cut,
+    }
 
 
 VISIT_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
@@ -439,7 +597,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         if path in ("/", "/health"):
             self._send(200, {"ok": True})
             return
@@ -448,6 +607,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(401, {"ok": False, "error": "unauthorized"})
                 return
             self._send(200, summarize(read_log()))
+            return
+        if path == "/student":
+            self._student(parsed.query)
             return
         self._send(404, {"ok": False, "error": "not_found"})
 
@@ -468,6 +630,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True}, [("Set-Cookie", self._set_cookie(None, clear=True))])
             return
         self._send(404, {"ok": False, "error": "not_found"})
+
+
+    def _student(self, query: str):
+        if not valid_session(self._cookie_token()):
+            # same status whether or not the name exists
+            self._send(401, {"ok": False, "error": "unauthorized"})
+            return
+        qs = parse_qs(query, keep_blank_values=False)
+        raw_name = ""
+        if "name" in qs and qs["name"]:
+            raw_name = unquote(qs["name"][0] or "")
+        name = str(raw_name).strip()
+        if not NAME_RE.match(name):
+            self._send(400, {"ok": False, "error": "bad_name"})
+            return
+        rec = load_scores().get(name)
+        if not rec:
+            self._send(404, {"ok": False, "error": "not_found"})
+            return
+        self._send(200, build_student_view(rec))
 
     def _log_query(self):
         payload = self._read_json(1024)
@@ -536,10 +718,11 @@ def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(SESSION_DIR, exist_ok=True)
     load_names()
+    load_scores()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     sys.stderr.write(
-        "g347-api listening on %s:%s data=%s teacher_pw=%s names=%d\n"
-        % (HOST, PORT, DATA_DIR, "yes" if teacher_configured() else "not_configured", len(load_names()))
+        "g347-api listening on %s:%s data=%s teacher_pw=%s names=%d scores=%d\n"
+        % (HOST, PORT, DATA_DIR, "yes" if teacher_configured() else "not_configured", len(load_names()), len(load_scores()))
     )
     try:
         httpd.serve_forever()

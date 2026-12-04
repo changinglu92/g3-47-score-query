@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>请输入密码</title>
-  <link rel="stylesheet" href="styles.css?v=20261204f" />
+  <link rel="stylesheet" href="styles.css?v=20261205a" />
   <style>
     .admin-wrap { max-width: 720px; margin: 0 auto; }
     .login-card { max-width: 400px; margin: 48px auto 16px; }
@@ -100,9 +100,134 @@
       flex-wrap: wrap;
       margin-bottom: 14px;
     }
+
+    .name-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      font-weight: 700;
+      color: #1d4ed8;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .name-btn:active { opacity: 0.75; }
+    .pending-list li.pending-item {
+      padding: 0;
+      overflow: hidden;
+    }
+    .pending-list .name-btn {
+      display: inline-block;
+      padding: 4px 10px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .pending-list .name-btn:hover { color: #1d4ed8; }
+    .tap-hint { color: var(--muted); font-size: 0.8rem; margin: 0 0 10px; }
+    .score-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .score-modal[hidden] { display: none !important; }
+    .score-panel {
+      width: min(560px, 100%);
+      max-height: min(92vh, 900px);
+      overflow: auto;
+      background: #fff;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+      padding: 16px 16px 20px;
+      -webkit-overflow-scrolling: touch;
+    }
+    @media (min-width: 720px) {
+      .score-modal { align-items: center; }
+    }
+    .score-panel-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+    .score-panel-head h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      color: var(--text);
+    }
+    .score-meta {
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.5;
+      margin: 4px 0 0;
+    }
+    .score-total {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .score-total .cell {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .score-total .lab { font-size: 0.75rem; color: var(--muted); }
+    .score-total .val {
+      font-size: 1.2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+      color: #1e3a8a;
+    }
+    .score-total .val.down { color: #b91c1c; }
+    .score-total .val.up { color: #047857; }
+    .subj-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .subj-table th, .subj-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .subj-table th:first-child, .subj-table td:first-child { text-align: left; }
+    .subj-table th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+    .cut-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+    .cut-box .cut-row { display: flex; justify-content: space-between; gap: 8px; }
+    .absent-banner {
+      margin: 8px 0 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+      font-weight: 600;
+      text-align: center;
+    }
+    .score-error { color: #b91c1c; font-size: 0.9rem; margin: 8px 0; }
     @media (max-width: 640px) {
       .admin-stats { grid-template-columns: repeat(3, 1fr); gap: 8px; }
       .admin-stat .n { font-size: 1.15rem; }
+      .score-total { grid-template-columns: repeat(3, 1fr); }
     }
   </style>
 </head>
@@ -137,15 +262,30 @@
       </div>
       <div class="card">
         <div class="section-title"><h3>已查询学生</h3></div>
+        <p class="tap-hint">点学生姓名可查看三段考成绩（仅教师可见，不会记入家长查询）。点右侧可展开查询记录。</p>
         <div id="queried-list"></div>
         <p class="admin-note">停留时长＝成绩页在屏幕上显示的时间（切到后台或锁屏时暂停）。是否保存＝是否点过「保存整页成绩图」（电脑下载）或预览里的「分享或存到相册」并完成分享；手机上长按图片选「存储图像」无法识别。「—」表示这次查询在开始记录之前，停留和保存情况未知。</p>
       </div>
       <div class="card">
         <div class="section-title"><h3>尚未查询</h3></div>
+        <p class="tap-hint">点姓名同样可查看成绩。</p>
         <ul id="pending-list" class="pending-list"></ul>
       </div>
       <p class="footer" id="generated-at"></p>
     </section>
+
+    <div id="score-modal" class="score-modal" hidden>
+      <div class="score-panel" role="dialog" aria-modal="true" aria-labelledby="score-title">
+        <div class="score-panel-head">
+          <div>
+            <h2 id="score-title">学生成绩</h2>
+            <p class="score-meta" id="score-meta"></p>
+          </div>
+          <button type="button" class="btn ghost" id="score-close">关闭</button>
+        </div>
+        <div id="score-body"></div>
+      </div>
+    </div>
   </div>
   <script>
     (() => {
@@ -212,7 +352,7 @@
             const items = visits.map((v, i) =>
               `<li>${fmtTime(v.at)}${i === 0 ? "（最近）" : ""} · <span class="v-dwell">停留 ${fmtDwell(v.dwellSeconds)}</span> · ${savedTag(v.saved)}</li>`
             ).join("");
-            return `<details class="query-row"><summary><span class="who">${esc(s.name)}</span><span class="meta">` +
+            return `<details class="query-row"><summary><button type="button" class="name-btn who" data-student-name="${esc(s.name)}">${esc(s.name)}</button><span class="meta">` +
               `<span class="line">查询 ${Number(s.count) || 0} 次 · 最近 ${fmtTime(s.lastAt)}</span>` +
               `<span class="line">最近停留 ${fmtDwell(lastDwell)} · ${savedTag(lastSaved)}${everSaved ? " · 曾保存" : ""}</span>` +
               `</span></summary><ol class="visit-list">${items}</ol></details>`;
@@ -220,9 +360,112 @@
         }
         const pending = data.pending || [];
         $("pending-list").innerHTML = pending.length
-          ? pending.map((n) => `<li>${n}</li>`).join("")
+          ? pending.map((n) => `<li class="pending-item"><button type="button" class="name-btn" data-student-name="${esc(n)}">${esc(n)}</button></li>`).join("")
           : '<li class="admin-empty" style="border:none;background:none">都已查询过。</li>';
         $("generated-at").textContent = data.generatedAt ? `更新时间 ${fmtTime(data.generatedAt)}` : "";
+      }
+
+
+      function fmtScore(v) {
+        if (v == null || v === "" || v === "-" || v === "—") return "—";
+        if (typeof v === "string" && v.includes("缺考")) return "缺考";
+        const n = Number(v);
+        if (Number.isFinite(n)) {
+          if (Number.isInteger(n)) return String(n);
+          return String(Math.round(n * 100) / 100);
+        }
+        return String(v);
+      }
+
+      function fmtDeltaVal(v) {
+        if (v == null || v === "" || v === "-" || v === "—") return { text: "—", cls: "" };
+        const n = Number(v);
+        if (!Number.isFinite(n)) return { text: "—", cls: "" };
+        const abs = Math.abs(Math.round(n));
+        if (n > 0) return { text: `进步 ${abs}`, cls: "up" };
+        if (n < 0) return { text: `退步 ${abs}`, cls: "down" };
+        return { text: "持平", cls: "" };
+      }
+
+      function fmtCutDiff(diff) {
+        if (diff == null || !Number.isFinite(Number(diff))) return "—";
+        const n = Math.round(Number(diff) * 100) / 100;
+        if (n > 0) return `高出 ${n} 分`;
+        if (n < 0) return `差 ${Math.abs(n)} 分`;
+        return "刚好达到";
+      }
+
+      function renderScoreDetail(data) {
+        const metaBits = [];
+        if (data.className) metaBits.push(esc(data.className));
+        if (data.electives) metaBits.push(`选考 ${esc(data.electives)}`);
+        if (data.langLabel) metaBits.push(`外语 ${esc(data.langLabel)}`);
+        metaBits.push(esc(data.examLabel || "第三次综合"));
+        $("score-title").textContent = data.name || "学生成绩";
+        $("score-meta").textContent = metaBits.join(" · ");
+        const body = $("score-body");
+        if (!data.hasRecord || data.absent || !data.hasScores) {
+          body.innerHTML = `<div class="absent-banner">${esc(data.message || "本次缺考/暂无成绩")}</div>`;
+          return;
+        }
+        const L = data.latest || {};
+        const d = fmtDeltaVal(L.delta);
+        const rows = (L.subjects || []).map((s) => {
+          const sd = fmtDeltaVal(s.delta);
+          const scoreText = s.absent ? "缺考" : fmtScore(s.score);
+          return `<tr><td>${esc(s.name)}</td><td>${esc(scoreText)}</td><td>${esc(fmtScore(s.rank))}</td><td class="${sd.cls}">${esc(sd.text)}</td></tr>`;
+        }).join("");
+        let cutHtml = "";
+        if (data.cutLines) {
+          const c = data.cutLines;
+          cutHtml = `<div class="cut-box"><div><strong>分数线对照</strong>（${esc(c.note || "历史方向选考总分")}）</div>` +
+            `<div class="cut-row"><span>双一流线 ${c.doubleFirst.line}</span><span>${esc(fmtCutDiff(c.doubleFirst.diff))}</span></div>` +
+            `<div class="cut-row"><span>特控线 ${c.specialControl.line}</span><span>${esc(fmtCutDiff(c.specialControl.diff))}</span></div>` +
+            `<div class="cut-row"><span>本科线 ${c.undergrad.line}</span><span>${esc(fmtCutDiff(c.undergrad.diff))}</span></div></div>`;
+        }
+        body.innerHTML =
+          `<div class="score-total">` +
+          `<div class="cell"><div class="lab">选考总分</div><div class="val">${esc(fmtScore(L.total))}</div></div>` +
+          `<div class="cell"><div class="lab">校方向名次</div><div class="val">${esc(fmtScore(L.rank))}</div></div>` +
+          `<div class="cell"><div class="lab">进退步</div><div class="val ${d.cls}">${esc(d.text)}</div></div>` +
+          `</div>` +
+          `<table class="subj-table"><thead><tr><th>科目</th><th>分数</th><th>级排</th><th>进退步</th></tr></thead><tbody>${rows}</tbody></table>` +
+          cutHtml;
+      }
+
+      function closeScoreModal() {
+        const modal = $("score-modal");
+        modal.hidden = true;
+        $("score-body").innerHTML = "";
+      }
+
+      async function openStudentScore(name) {
+        const modal = $("score-modal");
+        $("score-title").textContent = name;
+        $("score-meta").textContent = "加载中…";
+        $("score-body").innerHTML = "";
+        modal.hidden = false;
+        try {
+          const res = await fetch(`api/student?name=${encodeURIComponent(name)}`, {
+            cache: "no-store",
+            credentials: "same-origin",
+          });
+          if (res.status === 401) {
+            closeScoreModal();
+            showLogin();
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            $("score-meta").textContent = "";
+            $("score-body").innerHTML = '<p class="score-error">暂时无法加载该生成绩。</p>';
+            return;
+          }
+          renderScoreDetail(data);
+        } catch (e) {
+          $("score-meta").textContent = "";
+          $("score-body").innerHTML = '<p class="score-error">网络异常，请稍后重试。</p>';
+        }
       }
 
       async function loadStats() {
@@ -283,6 +526,28 @@
           await fetch("api/logout", { method: "POST", credentials: "same-origin" });
         } catch (e) {}
         showLogin();
+      });
+
+
+      $("queried-list").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-student-name]");
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openStudentScore(btn.getAttribute("data-student-name"));
+      });
+      $("pending-list").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-student-name]");
+        if (!btn) return;
+        ev.preventDefault();
+        openStudentScore(btn.getAttribute("data-student-name"));
+      });
+      $("score-close").addEventListener("click", closeScoreModal);
+      $("score-modal").addEventListener("click", (ev) => {
+        if (ev.target === $("score-modal")) closeScoreModal();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && !$("score-modal").hidden) closeScoreModal();
       });
 
       loadStats()
