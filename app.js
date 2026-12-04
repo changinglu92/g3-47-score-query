@@ -234,6 +234,103 @@
     </div>`;
   }
 
+  /**
+   * 2027届高三第一学期第三次统测分数线（参考）。
+   * 本班为历史方向，选考总分对照「历史总分」线（不使用物理总分线）。
+   * 本科线官方只公布了总分，没有单科线。
+   */
+  const CUT_LINES = {
+    total: { label: "选考总分", double: 589, special: 528, undergrad: 323 },
+    subjects: {
+      语文: { double: 115, special: 106 },
+      数学: { double: 124, special: 99 },
+      英语: { double: 128, special: 105 },
+      日语: { double: 132, special: 113 },
+      历史: { double: 84, special: 75 },
+      政治: { double: 92, special: 80 },
+      生物: { double: 94, special: 83 },
+      化学: { double: 91, special: 78 },
+    },
+  };
+
+  /** 成绩与某条分数线的差距文案。 */
+  function cutGap(score, line) {
+    const diff = Math.round((score - line) * 100) / 100;
+    if (diff > 0) return { text: `高出 ${diff} 分`, cls: "ahead" };
+    if (diff < 0) return { text: `差 ${Math.abs(diff)} 分`, cls: "behind" };
+    return { text: "刚好达到", cls: "even" };
+  }
+
+  function cutCell(lineName, line, score) {
+    const g = cutGap(score, line);
+    return `<div class="cut-cell ${g.cls}">
+      <span class="cut-line-name">${lineName}</span>
+      <span class="cut-line-num">${line}</span>
+      <span class="cut-gap">${g.text}</span>
+    </div>`;
+  }
+
+  function cutItem(label, score, lines, isTotal, sub) {
+    const cells = [
+      cutCell("双一流线", lines.double, score),
+      cutCell("特控线", lines.special, score),
+    ];
+    if (isTotal && typeof lines.undergrad === "number") {
+      cells.push(cutCell("本科线", lines.undergrad, score));
+    }
+    return `<div class="cut-item${isTotal ? " cut-item-total" : ""}">
+      <div class="cut-item-head">
+        <span class="cut-item-name">${label}${sub ? `<small>${sub}</small>` : ""}</span>
+        <span class="cut-item-score"><small>本次</small>${fmt(score)}</span>
+      </div>
+      <div class="cut-cells cols-${cells.length}">${cells.join("")}</div>
+    </div>`;
+  }
+
+  /** 分数线对照：只对照该生本次确实有成绩的项目。 */
+  function renderCutLines(student) {
+    const card = $("cutline-card");
+    const body = $("cutline-body");
+    if (!card || !body) return;
+    const L = student.latest;
+    if (!L || !hasCurrentExam(student)) {
+      body.innerHTML = "";
+      card.hidden = true;
+      return;
+    }
+
+    const items = [];
+    const total = numOrNull(L["总分"]);
+    if (total !== null) {
+      items.push(cutItem("选考总分", total, CUT_LINES.total, true, "历史方向"));
+    }
+
+    const isJp = student.langLabel === "日语";
+    const sci = scienceElective(student);
+    const subjects = [
+      { label: "语文", score: L["语文"] },
+      { label: "数学", score: L["数学"] },
+      isJp ? { label: "日语", score: L["日语"] } : { label: "英语", score: L["英语总分"] },
+      { label: "历史", score: L["历史"] },
+      { label: "政治", score: L["政治"] },
+      { label: sci.label, score: sci.latestScore(L) },
+    ];
+    for (const sub of subjects) {
+      const score = numOrNull(sub.score);
+      const lines = CUT_LINES.subjects[sub.label];
+      if (score === null || !lines) continue;
+      items.push(cutItem(sub.label, score, lines, false));
+    }
+
+    if (!items.length) {
+      body.innerHTML = "";
+      card.hidden = true;
+      return;
+    }
+    body.innerHTML = items.join("");
+    card.hidden = false;
+  }
+
   function renderLatest(student) {
     const L = student.latest;
     if (!L || !hasCurrentExam(student)) {
@@ -832,6 +929,7 @@
     const klass = (student.latest && student.latest["班级"]) || "高三年级47班";
     els.studentClass.textContent = klass;
     renderLatest(student);
+    renderCutLines(student);
     renderTrend(student);
     renderProgressBoard(student);
     renderParentTips(student);

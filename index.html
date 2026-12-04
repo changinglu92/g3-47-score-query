@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="description" content="高三47班高三上学期第三次综合成绩查询" />
   <title>高三47班高三上学期第三次综合成绩查询</title>
-  <link rel="stylesheet" href="styles.css?v=20261204d" />
+  <link rel="stylesheet" href="styles.css?v=20261204e" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js?v=20261204d" defer></script>
+  <script src="app.js?v=20261204e" defer></script>
 </head>
 <body>
   <div class="page">
@@ -59,6 +59,15 @@
           </div>
           <div class="total-block" id="total-block"></div>
           <div class="subjects" id="subjects"></div>
+        </div>
+
+        <div class="card cutline-card" id="cutline-card" hidden>
+          <div class="section-title">
+            <h3>分数线对照</h3>
+            <span class="tag soft">第三次统测 · 仅供参考</span>
+          </div>
+          <div id="cutline-body" class="cutline-body"></div>
+          <p class="cutline-note">注：以上为「2027届高三第一学期第三次统测分数线」，仅供参考。本班为历史方向，选考总分对照历史总分线；本科线官方只公布了总分，单科没有本科线。</p>
         </div>
 
         <div class="card insight-card" id="trend-card">
