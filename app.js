@@ -814,6 +814,19 @@
     els.parentTips.innerHTML = tips.map((t) => `<li>${t}</li>`).join("");
   }
 
+  function logQuery(name) {
+    if (!name) return;
+    try {
+      fetch("api/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+        credentials: "same-origin",
+        keepalive: true,
+      }).catch(() => {});
+    } catch (e) {}
+  }
+
   function renderStudent(student) {
     els.studentName.textContent = student.name;
     const klass = (student.latest && student.latest["班级"]) || "高三年级47班";
@@ -826,6 +839,7 @@
     els.querySection.hidden = true;
     els.resultSection.hidden = false;
     document.body.classList.add("is-result");
+    logQuery(student.name);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 

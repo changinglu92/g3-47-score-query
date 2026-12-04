@@ -1150,3 +1150,14 @@ body.is-result .hero .gaokao-countdown {
 body.save-preview-open {
   overflow: hidden;
 }
+
+.teacher-entry {
+  margin: 14px 0 0;
+  text-align: center;
+}
+.teacher-entry a {
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.teacher-entry a:hover { color: var(--primary); text-decoration: underline; }

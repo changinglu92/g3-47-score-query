@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>教师后台 · 高三47班成绩查询</title>
+  <link rel="stylesheet" href="styles.css?v=20261204d" />
+  <style>
+    .admin-wrap { max-width: 720px; margin: 0 auto; }
+    .login-card { max-width: 400px; margin: 0 auto 16px; }
+    .admin-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .admin-stat {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+    }
+    .admin-stat .n {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #1e3a8a;
+    }
+    .admin-stat .l { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .query-row { margin-bottom: 10px; }
+    .query-row summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: baseline;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+    }
+    .query-row summary::-webkit-details-marker { display: none; }
+    .query-row .who { font-weight: 700; }
+    .query-row .meta { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    .query-row ol {
+      margin: 6px 0 0;
+      padding: 8px 12px 8px 2rem;
+      color: var(--text);
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+    .pending-list {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      list-style: none;
+    }
+    .pending-list li {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.85rem;
+    }
+    .admin-empty { color: var(--muted); font-size: 0.92rem; }
+    .admin-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) {
+      .admin-stats { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .admin-stat .n { font-size: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page admin-wrap">
+    <header class="hero">
+      <div class="hero-badge">教师后台</div>
+      <h1>查询记录</h1>
+      <p class="hero-sub">只记录成功查询的姓名与时间，不保存身份证号</p>
+    </header>
+
+    <section id="login-card" class="card login-card">
+      <form id="login-form" autocomplete="off">
+        <label class="field">
+          <span>密码</span>
+          <input id="password-input" name="password" type="password" required maxlength="64" placeholder="请输入教师后台密码" />
+        </label>
+        <button type="submit" class="btn primary" id="login-btn">进入后台</button>
+      </form>
+      <p id="login-error" class="error-msg" hidden></p>
+    </section>
+
+    <section id="board" hidden>
+      <div class="admin-bar">
+        <a class="btn ghost" href="./">返回查分页</a>
+        <button type="button" class="btn ghost" id="logout-btn">退出登录</button>
+      </div>
+      <div class="admin-stats">
+        <div class="admin-stat"><div class="n" id="stat-total">0</div><div class="l">总查询次数</div></div>
+        <div class="admin-stat"><div class="n" id="stat-queried">0</div><div class="l">已查询学生</div></div>
+        <div class="admin-stat"><div class="n" id="stat-pending">0</div><div class="l">尚未查询</div></div>
+      </div>
+      <div class="card">
+        <div class="section-title"><h3>已查询学生</h3></div>
+        <div id="queried-list"></div>
+      </div>
+      <div class="card">
+        <div class="section-title"><h3>尚未查询</h3></div>
+        <ul id="pending-list" class="pending-list"></ul>
+      </div>
+      <p class="footer" id="generated-at"></p>
+    </section>
+  </div>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const loginCard = $("login-card");
+      const board = $("board");
+      const err = $("login-error");
+
+      function showError(msg) {
+        err.hidden = !msg;
+        err.textContent = msg || "";
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const p = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+      }
+
+      function render(data) {
+        $("stat-total").textContent = data.totalQueries || 0;
+        $("stat-queried").textContent = data.queriedCount || 0;
+        $("stat-pending").textContent = data.pendingCount || 0;
+        const box = $("queried-list");
+        const queried = data.queried || [];
+        if (!queried.length) {
+          box.innerHTML = '<p class="admin-empty">还没有成功查询记录。</p>';
+        } else {
+          box.innerHTML = queried.map((s) => {
+            const times = (s.times || []).slice().reverse();
+            const items = times.map((t) => `<li>${fmtTime(t)}</li>`).join("");
+            return `<details class="query-row"><summary><span class="who">${s.name}</span><span class="meta">查询 ${s.count} 次 · 最近 ${fmtTime(s.lastAt)}</span></summary><ol>${items}</ol></details>`;
+          }).join("");
+        }
+        const pending = data.pending || [];
+        $("pending-list").innerHTML = pending.length
+          ? pending.map((n) => `<li>${n}</li>`).join("")
+          : '<li class="admin-empty" style="border:none;background:none">都已查询过。</li>';
+        $("generated-at").textContent = data.generatedAt ? `更新时间 ${fmtTime(data.generatedAt)}` : "";
+      }
+
+      async function loadStats() {
+        const res = await fetch("api/stats", { cache: "no-store", credentials: "same-origin" });
+        if (res.status === 401) return false;
+        if (!res.ok) throw new Error("load failed");
+        const data = await res.json();
+        render(data);
+        return true;
+      }
+
+      async function showBoard() {
+        loginCard.hidden = true;
+        board.hidden = false;
+        await loadStats();
+      }
+
+      $("login-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        showError("");
+        const btn = $("login-btn");
+        const password = $("password-input").value;
+        btn.disabled = true;
+        try {
+          const res = await fetch("api/login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 429) {
+            showError("尝试次数过多，请稍后再试。");
+            return;
+          }
+          if (!res.ok || !data.ok) {
+            showError("密码不正确，请重试。");
+            return;
+          }
+          $("password-input").value = "";
+          await showBoard();
+        } catch (e) {
+          showError("登录失败，请稍后重试。");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("logout-btn").addEventListener("click", async () => {
+        try {
+          await fetch("api/logout", { method: "POST", credentials: "same-origin" });
+        } catch (e) {}
+        board.hidden = true;
+        loginCard.hidden = false;
+      });
+
+      loadStats()
+        .then((ok) => { if (ok) showBoard(); })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
