@@ -119,6 +119,51 @@ def load_names() -> set[str]:
     return set(_names_cache["names"])
 
 
+VISIT_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
+# Visible dwell can never exceed the wall-clock time since the visit started
+# (+ small slack for clock skew), and is hard-capped at 3 hours per visit.
+MAX_DWELL_SECONDS = 3 * 3600
+DWELL_CLOCK_SLACK_SECONDS = 60
+
+
+def clean_visit_id(value) -> str | None:
+    if isinstance(value, str) and VISIT_ID_RE.match(value):
+        return value
+    return None
+
+
+def clean_dwell(value) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        if value != value or value in (float("inf"), float("-inf")):
+            return None
+        v = int(value)
+        if v < 0:
+            return None
+        return min(v, MAX_DWELL_SECONDS)
+    return None
+
+
+def _normalize_event(item) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    name = str(item.get("name") or "").strip()
+    at = str(item.get("at") or "").strip()
+    if not name or not at:
+        return None
+    ev = {"name": name, "at": at}
+    vid = clean_visit_id(item.get("visitId"))
+    if vid:
+        ev["visitId"] = vid
+    dwell = clean_dwell(item.get("dwellSeconds"))
+    if dwell is not None:
+        ev["dwellSeconds"] = dwell
+    if isinstance(item.get("saved"), bool):
+        ev["saved"] = item["saved"]
+    return ev
+
+
 def read_log() -> list[dict]:
     if not os.path.isfile(LOG_FILE):
         return []
@@ -132,55 +177,144 @@ def read_log() -> list[dict]:
             return []
         out = []
         for item in ev:
-            if not isinstance(item, dict):
-                continue
-            name = str(item.get("name") or "").strip()
-            at = str(item.get("at") or "").strip()
-            if name and at:
-                out.append({"name": name, "at": at})
+            norm = _normalize_event(item)
+            if norm:
+                out.append(norm)
         return out
     except (OSError, json.JSONDecodeError):
         return []
 
 
-def append_log(name: str, at: str) -> None:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    # exclusive lock around read-modify-write
-    lock_path = LOG_FILE + ".lock"
-    lf = open(lock_path, "a+")
-    try:
+class _LogLock:
+    """Exclusive lock around read-modify-write of the query log."""
+
+    def __enter__(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        self.lf = open(LOG_FILE + ".lock", "a+")
         if fcntl:
-            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            fcntl.flock(self.lf.fileno(), fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            self.lf.close()
+        except OSError:
+            pass
+        return False
+
+
+def _write_events(events: list[dict]) -> None:
+    # keep last 20k events
+    if len(events) > 20000:
+        events = events[-20000:]
+    payload = json.dumps({"events": events}, ensure_ascii=False, indent=2) + "\n"
+    atomic_write(LOG_FILE, payload, 0o660)
+
+
+def append_log(name: str, at: str, visit_id: str | None = None, tracked: bool = False) -> None:
+    with _LogLock():
         events = read_log()
-        events.append({"name": name, "at": at})
-        # keep last 20k events
-        if len(events) > 20000:
-            events = events[-20000:]
-        payload = json.dumps({"events": events}, ensure_ascii=False, indent=2) + "\n"
-        atomic_write(LOG_FILE, payload, 0o660)
-    finally:
-        lf.close()
+        if visit_id and any(e.get("visitId") == visit_id and e["name"] == name for e in events):
+            # same visit already recorded (e.g. retried request): never count twice
+            return
+        ev = {"name": name, "at": at}
+        if visit_id:
+            ev["visitId"] = visit_id
+        if tracked:
+            # new client measures dwell/save, so start from known "0 秒 / 未保存"
+            ev["dwellSeconds"] = 0
+            ev["saved"] = False
+        events.append(ev)
+        _write_events(events)
+
+
+def _seconds_since(iso) -> float | None:
+    try:
+        started = datetime.fromisoformat(str(iso))
+    except (TypeError, ValueError):
+        return None
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=TZ)
+    return max(0.0, (datetime.now(TZ) - started).total_seconds())
+
+
+def update_visit(name: str, visit_id: str, dwell: int | None, saved: bool | None) -> bool:
+    """Patch dwell/saved on an existing visit. Never appends a new query."""
+    with _LogLock():
+        events = read_log()
+        target = None
+        for e in reversed(events):
+            if e.get("visitId") == visit_id and e["name"] == name:
+                target = e
+                break
+        if target is None:
+            # The visit's own /log may still be in flight (or was lost on a quick exit).
+            # Record it once here; a later /log with the same visitId is ignored.
+            target = {
+                "name": name,
+                "at": now_iso(),
+                "visitId": visit_id,
+                "dwellSeconds": 0,
+                "saved": False,
+            }
+            events.append(target)
+            changed = True
+        else:
+            changed = False
+        if dwell is not None:
+            prev = target.get("dwellSeconds")
+            prev = prev if isinstance(prev, int) else 0
+            new = min(dwell, MAX_DWELL_SECONDS)
+            elapsed = _seconds_since(target.get("at"))
+            if elapsed is not None:
+                new = min(new, int(elapsed) + DWELL_CLOCK_SLACK_SECONDS)
+            if new > prev or "dwellSeconds" not in target:
+                target["dwellSeconds"] = max(new, prev)
+                changed = True
+        if saved is True and target.get("saved") is not True:
+            target["saved"] = True
+            changed = True
+        if changed:
+            _write_events(events)
+        return True
+
+
+def _visit_view(ev: dict) -> dict:
+    return {
+        "at": ev["at"],
+        "dwellSeconds": ev["dwellSeconds"] if isinstance(ev.get("dwellSeconds"), int) else None,
+        "saved": ev["saved"] if isinstance(ev.get("saved"), bool) else None,
+    }
+
+
+def _saved_rollup(visits: list[dict]):
+    flags = [v["saved"] for v in visits]
+    if any(f is True for f in flags):
+        return True
+    if flags and all(f is False for f in flags):
+        return False
+    return None
 
 
 def summarize(events: list[dict]) -> dict:
     names = sorted(load_names())
-    by: dict[str, list[str]] = {n: [] for n in names}
-    unknown = 0
+    by: dict[str, list[dict]] = {n: [] for n in names}
     for ev in events:
-        n = ev["name"]
-        if n in by:
-            by[n].append(ev["at"])
-        else:
-            by.setdefault(n, []).append(ev["at"])
-            unknown += 1
+        by.setdefault(ev["name"], []).append(ev)
     students = []
-    for name, times in by.items():
-        times_sorted = sorted(times)
+    for name, evs in by.items():
+        evs_sorted = sorted(evs, key=lambda e: e["at"])
+        visits = [_visit_view(e) for e in evs_sorted]
+        last = visits[-1] if visits else None
         students.append({
             "name": name,
-            "count": len(times_sorted),
-            "lastAt": times_sorted[-1] if times_sorted else "",
-            "times": times_sorted,
+            "count": len(visits),
+            "lastAt": evs_sorted[-1]["at"] if evs_sorted else "",
+            "times": [e["at"] for e in evs_sorted],
+            "visits": visits,
+            "lastDwellSeconds": last["dwellSeconds"] if last else None,
+            "lastSaved": last["saved"] if last else None,
+            "everSaved": _saved_rollup(visits),
         })
     queried = [s for s in students if s["count"] > 0]
     queried.sort(key=lambda s: (s["lastAt"], s["count"]), reverse=True)
@@ -322,6 +456,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/log":
             self._log_query()
             return
+        if path in ("/log/update", "/log-update"):
+            self._log_update()
+            return
         if path == "/login":
             self._login()
             return
@@ -342,10 +479,33 @@ class Handler(BaseHTTPRequestHandler):
             # do not reveal whether a name exists
             self._send(200, {"ok": True})
             return
+        visit_id = clean_visit_id(payload.get("visitId"))
+        tracked = payload.get("tracked") is True and visit_id is not None
         try:
-            append_log(name, now_iso())
+            append_log(name, now_iso(), visit_id, tracked)
         except OSError as exc:
             sys.stderr.write("g347-api log write failed: %s\n" % exc)
+            self._send(500, {"ok": False, "error": "write_failed"})
+            return
+        self._send(200, {"ok": True})
+
+    def _log_update(self):
+        payload = self._read_json(1024)
+        if not isinstance(payload, dict):
+            self._send(400, {"ok": False, "error": "bad_json"})
+            return
+        name = str(payload.get("name") or "").strip()
+        visit_id = clean_visit_id(payload.get("visitId"))
+        if not visit_id or not NAME_RE.match(name) or name not in load_names():
+            # do not reveal whether a name exists
+            self._send(200, {"ok": True})
+            return
+        dwell = clean_dwell(payload.get("dwellSeconds"))
+        saved = True if payload.get("saved") is True else None
+        try:
+            update_visit(name, visit_id, dwell, saved)
+        except OSError as exc:
+            sys.stderr.write("g347-api log update failed: %s\n" % exc)
             self._send(500, {"ok": False, "error": "write_failed"})
             return
         self._send(200, {"ok": True})

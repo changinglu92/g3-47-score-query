@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>请输入密码</title>
-  <link rel="stylesheet" href="styles.css?v=20261204e" />
+  <link rel="stylesheet" href="styles.css?v=20261204f" />
   <style>
     .admin-wrap { max-width: 720px; margin: 0 auto; }
     .login-card { max-width: 400px; margin: 48px auto 16px; }
@@ -51,7 +51,24 @@
     }
     .query-row summary::-webkit-details-marker { display: none; }
     .query-row .who { font-weight: 700; }
-    .query-row .meta { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    .query-row .meta { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .query-row .meta .line { display: block; }
+    .query-row .meta .line + .line { margin-top: 2px; }
+    .tag {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0 7px;
+      font-size: 0.76rem;
+      line-height: 1.6;
+      border: 1px solid transparent;
+    }
+    .tag.yes { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .tag.no { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+    .tag.unknown { background: #fff; color: #94a3b8; border-color: #e2e8f0; }
+    .visit-list li { font-variant-numeric: tabular-nums; }
+    .visit-list .v-dwell { margin-left: 6px; }
+    .visit-list .tag { margin-left: 6px; }
+    .admin-note { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 8px 0 0; }
     .query-row ol {
       margin: 6px 0 0;
       padding: 8px 12px 8px 2rem;
@@ -107,7 +124,7 @@
       <header class="hero">
         <div class="hero-badge">教师后台</div>
         <h1>查询记录</h1>
-        <p class="hero-sub">只记录成功查询的姓名与时间，不保存身份证号</p>
+        <p class="hero-sub">只记录成功查询的姓名、时间、停留时长和是否保存，不保存身份证号</p>
       </header>
       <div class="admin-bar">
         <a class="btn ghost" href="./">返回查分页</a>
@@ -121,6 +138,7 @@
       <div class="card">
         <div class="section-title"><h3>已查询学生</h3></div>
         <div id="queried-list"></div>
+        <p class="admin-note">停留时长＝成绩页在屏幕上显示的时间（切到后台或锁屏时暂停）。是否保存＝是否点过「保存整页成绩图」（电脑下载）或预览里的「分享或存到相册」并完成分享；手机上长按图片选「存储图像」无法识别。「—」表示这次查询在开始记录之前，停留和保存情况未知。</p>
       </div>
       <div class="card">
         <div class="section-title"><h3>尚未查询</h3></div>
@@ -149,6 +167,33 @@
         return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
       }
 
+      function esc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      function fmtDwell(sec) {
+        if (sec == null || !Number.isFinite(Number(sec))) return "—";
+        sec = Math.max(0, Math.round(Number(sec)));
+        if (sec < 60) return `${sec}秒`;
+        const m = Math.floor(sec / 60);
+        const r = sec % 60;
+        if (m < 60) return r ? `${m}分${r}秒` : `${m}分`;
+        const h = Math.floor(m / 60);
+        const mm = m % 60;
+        return mm ? `${h}小时${mm}分` : `${h}小时`;
+      }
+
+      function savedTag(v, yesText) {
+        if (v === true) return `<span class="tag yes">${yesText || "已保存"}</span>`;
+        if (v === false) return '<span class="tag no">未保存</span>';
+        return '<span class="tag unknown" title="开始记录之前的查询">—</span>';
+      }
+
+      function visitsOf(s) {
+        if (Array.isArray(s.visits) && s.visits.length) return s.visits;
+        return (s.times || []).map((t) => ({ at: t, dwellSeconds: null, saved: null }));
+      }
+
       function render(data) {
         $("stat-total").textContent = data.totalQueries || 0;
         $("stat-queried").textContent = data.queriedCount || 0;
@@ -159,9 +204,18 @@
           box.innerHTML = '<p class="admin-empty">还没有成功查询记录。</p>';
         } else {
           box.innerHTML = queried.map((s) => {
-            const times = (s.times || []).slice().reverse();
-            const items = times.map((t) => `<li>${fmtTime(t)}</li>`).join("");
-            return `<details class="query-row"><summary><span class="who">${s.name}</span><span class="meta">查询 ${s.count} 次 · 最近 ${fmtTime(s.lastAt)}</span></summary><ol>${items}</ol></details>`;
+            const visits = visitsOf(s).slice().reverse();
+            const last = visits[0] || {};
+            const lastDwell = s.lastDwellSeconds !== undefined ? s.lastDwellSeconds : last.dwellSeconds;
+            const lastSaved = s.lastSaved !== undefined ? s.lastSaved : last.saved;
+            const everSaved = s.everSaved === true && lastSaved !== true;
+            const items = visits.map((v, i) =>
+              `<li>${fmtTime(v.at)}${i === 0 ? "（最近）" : ""} · <span class="v-dwell">停留 ${fmtDwell(v.dwellSeconds)}</span> · ${savedTag(v.saved)}</li>`
+            ).join("");
+            return `<details class="query-row"><summary><span class="who">${esc(s.name)}</span><span class="meta">` +
+              `<span class="line">查询 ${Number(s.count) || 0} 次 · 最近 ${fmtTime(s.lastAt)}</span>` +
+              `<span class="line">最近停留 ${fmtDwell(lastDwell)} · ${savedTag(lastSaved)}${everSaved ? " · 曾保存" : ""}</span>` +
+              `</span></summary><ol class="visit-list">${items}</ol></details>`;
           }).join("");
         }
         const pending = data.pending || [];

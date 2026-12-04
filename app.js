@@ -911,18 +911,133 @@
     els.parentTips.innerHTML = tips.map((t) => `<li>${t}</li>`).join("");
   }
 
-  function logQuery(name) {
-    if (!name) return;
+  // ---- 停留时长 / 是否保存（只上报姓名、随机 visitId、可见停留秒数、是否点过保存）----
+  const VISIT_HEARTBEAT_MS = 15000;
+  // 两次计时之间若间隔过大（如设备休眠、页面被冻结），这一段不计入停留。
+  const VISIT_MAX_TICK_GAP_MS = 60000;
+  let visit = null;
+
+  function newVisitId() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function pageIsVisible() {
+    return document.visibilityState !== "hidden";
+  }
+
+  function visitTick() {
+    if (!visit) return;
+    const now = Date.now();
+    if (visit.runningSince != null) {
+      const gap = now - visit.lastTick;
+      if (gap > 0 && gap <= VISIT_MAX_TICK_GAP_MS) visit.visibleMs += gap;
+    }
+    visit.lastTick = now;
+  }
+
+  function visitPause() {
+    if (!visit) return;
+    visitTick();
+    visit.runningSince = null;
+  }
+
+  function visitResume() {
+    if (!visit || !pageIsVisible() || visit.runningSince != null) return;
+    visit.lastTick = Date.now();
+    visit.runningSince = visit.lastTick;
+  }
+
+  function visitDwellSeconds() {
+    if (!visit) return 0;
+    visitTick();
+    return Math.floor(visit.visibleMs / 1000);
+  }
+
+  function postJson(path, body, useBeacon) {
+    const text = JSON.stringify(body);
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        const blob = new Blob([text], { type: "application/json" });
+        if (navigator.sendBeacon(path, blob)) return;
+      } catch (e) {}
+    }
     try {
-      fetch("api/log", {
+      fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: text,
         credentials: "same-origin",
         keepalive: true,
       }).catch(() => {});
     } catch (e) {}
   }
+
+  function sendVisitUpdate(useBeacon) {
+    if (!visit || !visit.name) return;
+    const body = {
+      name: visit.name,
+      visitId: visit.visitId,
+      dwellSeconds: visitDwellSeconds(),
+    };
+    if (visit.saved) body.saved = true;
+    postJson("api/log/update", body, useBeacon);
+  }
+
+  function startVisit(name) {
+    endVisit(true);
+    if (!name) return;
+    const now = Date.now();
+    visit = {
+      name,
+      visitId: newVisitId(),
+      visibleMs: 0,
+      lastTick: now,
+      runningSince: pageIsVisible() ? now : null,
+      saved: false,
+    };
+    postJson("api/log", { name, visitId: visit.visitId, tracked: true }, false);
+  }
+
+  function endVisit(sendFinal) {
+    if (!visit) return;
+    visitPause();
+    if (sendFinal) sendVisitUpdate(true);
+    visit = null;
+  }
+
+  function markVisitSaved() {
+    if (!visit || visit.saved) return;
+    visit.saved = true;
+    sendVisitUpdate(false);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!visit) return;
+    if (pageIsVisible()) {
+      visitResume();
+    } else {
+      visitPause();
+      sendVisitUpdate(true);
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (!visit) return;
+    visitPause();
+    sendVisitUpdate(true);
+  });
+  window.addEventListener("pageshow", () => {
+    visitResume();
+  });
+  setInterval(() => {
+    if (!visit || visit.runningSince == null) return;
+    sendVisitUpdate(false);
+  }, VISIT_HEARTBEAT_MS);
 
   function renderStudent(student) {
     els.studentName.textContent = student.name;
@@ -937,11 +1052,12 @@
     els.querySection.hidden = true;
     els.resultSection.hidden = false;
     document.body.classList.add("is-result");
-    logQuery(student.name);
+    startVisit(student.name);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function resetView() {
+    endVisit(true);
     destroyTrendCharts();
     els.resultSection.hidden = true;
     els.querySection.hidden = false;
@@ -1041,6 +1157,7 @@
     if (canFileShare) {
       try {
         await navigator.share({ files: [file], title: filename });
+        markVisitSaved();
         return;
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -1053,6 +1170,7 @@
       link.download = filename;
       link.href = url;
       link.click();
+      markVisitSaved();
     } catch (err) {
       console.error(err);
     }
@@ -1085,6 +1203,7 @@
       link.download = filename;
       link.href = url;
       link.click();
+      markVisitSaved();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
       console.error(err);
