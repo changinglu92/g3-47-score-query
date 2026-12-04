@@ -13,33 +13,40 @@
   // 本届高考日（北京时间）。
   const GAOKAO = { year: 2027, month: 6, day: 7 };
 
-  const els = {
-    form: $("query-form"),
-    name: $("name-input"),
-    id: $("id-input"),
-    btn: $("query-btn"),
-    error: $("error-msg"),
-    querySection: $("query-section"),
-    resultSection: $("result-section"),
-    backBtn: $("back-btn"),
-    downloadBtn: $("download-btn"),
-    studentName: $("student-name"),
-    studentClass: $("student-class"),
-    electives: $("electives"),
-    totalBlock: $("total-block"),
-    subjects: $("subjects"),
-    historyBody: $("history-body"),
-    examCount: $("exam-count"),
-    langCol: $("lang-col"),
-    scienceCol: $("science-col"),
-    capture: $("capture-area"),
-    trendCanvas: $("trend-chart"),
-    trendEmpty: $("trend-empty"),
-    rankTrendCanvas: $("rank-trend-chart"),
-    rankTrendEmpty: $("rank-trend-empty"),
-    progressBoard: $("progress-board"),
-    parentTips: $("parent-tips"),
-  };
+  let els = {};
+
+  function bindEls() {
+    els = {
+      form: $("query-form"),
+      name: $("name-input"),
+      id: $("id-input"),
+      btn: $("query-btn"),
+      error: $("error-msg"),
+      querySection: $("query-section"),
+      resultSection: $("result-section"),
+      backBtn: $("back-btn"),
+      downloadBtn: $("download-btn"),
+      studentName: $("student-name"),
+      studentClass: $("student-class"),
+      electives: $("electives"),
+      totalBlock: $("total-block"),
+      subjects: $("subjects"),
+      historyBody: $("history-body"),
+      examCount: $("exam-count"),
+      langCol: $("lang-col"),
+      scienceCol: $("science-col"),
+      capture: $("capture-area"),
+      trendCanvas: $("trend-chart"),
+      trendEmpty: $("trend-empty"),
+      rankTrendCanvas: $("rank-trend-chart"),
+      rankTrendEmpty: $("rank-trend-empty"),
+      progressBoard: $("progress-board"),
+      parentTips: $("parent-tips"),
+    };
+    return els;
+  }
+
+  bindEls();
 
   function showError(msg) {
     els.error.hidden = false;
@@ -96,9 +103,21 @@
     });
   }
 
-  /** 该生是否有当前考试（第三次综合）的成绩记录。 */
+  function isAbsentValue(v) {
+    return typeof v === "string" && v.includes("缺考");
+  }
+
+  /** 该生是否有当前考试（第三次综合）的成绩记录（含缺考登记）。 */
   function hasCurrentExam(student) {
-    return (student.exams || []).some((e) => e && e["阶段"] === CURRENT_STAGE);
+    if ((student.exams || []).some((e) => e && e["阶段"] === CURRENT_STAGE)) return true;
+    const L = student.latest;
+    return !!(L && isAbsentValue(L["总分"]));
+  }
+
+  /** 当前考试是否有可用分数（缺考或未登记则否）。 */
+  function hasCurrentScores(student) {
+    const L = student.latest;
+    return !!(L && hasCurrentExam(student) && numOrNull(L["总分"]) !== null);
   }
 
   function isEmpty(v) {
@@ -293,7 +312,7 @@
     const body = $("cutline-body");
     if (!card || !body) return;
     const L = student.latest;
-    if (!L || !hasCurrentExam(student)) {
+    if (!L || !hasCurrentScores(student)) {
       body.innerHTML = "";
       card.hidden = true;
       return;
@@ -333,10 +352,10 @@
 
   function renderLatest(student) {
     const L = student.latest;
-    if (!L || !hasCurrentExam(student)) {
-      els.electives.textContent = "";
+    if (!L || !hasCurrentScores(student)) {
+      els.electives.textContent = L && L["选考科目"] ? `选考：${L["选考科目"]}` : "";
       els.totalBlock.innerHTML =
-        `<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">暂无${CURRENT_EXAM_NAME}成绩</div><div class="sub">可在下方趋势图与成绩履历中查看以往考试</div></div>`;
+        `<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">本次缺考/暂无成绩</div><div class="sub">可在下方趋势图与成绩履历中查看以往考试</div></div>`;
       els.subjects.innerHTML = "";
       return;
     }
@@ -344,6 +363,8 @@
     els.electives.textContent = L["选考科目"] ? `选考：${L["选考科目"]}` : "";
 
     const totalDelta = fmtDelta(L["总分进退步"]);
+    const ticket = L["准考证号"];
+    const ticketLine = isEmpty(ticket) ? "" : `<div class="sub">准考证 ${ticket}</div>`;
     els.totalBlock.innerHTML = `
       <div class="stat ${totalDelta.dir}">
         <div class="label">总分</div>
@@ -358,7 +379,7 @@
       <div class="stat">
         <div class="label">班级</div>
         <div class="value" style="font-size:1.15rem">${L["班级"] || "—"}</div>
-        <div class="sub">准考证 ${L["准考证号"] || "—"}</div>
+        ${ticketLine}
       </div>
     `;
 
@@ -682,9 +703,9 @@
   }
 
   function renderProgressBoard(student) {
-    if (!student.latest || !hasCurrentExam(student)) {
+    if (!student.latest || !hasCurrentScores(student)) {
       els.progressBoard.innerHTML =
-        `<p class="empty-hint">暂无${CURRENT_EXAM_NAME}进退步数据。</p>`;
+        `<p class="empty-hint">本次缺考/暂无成绩，暂无${CURRENT_EXAM_NAME}进退步数据。</p>`;
       return;
     }
 
@@ -795,9 +816,9 @@
     const trendTip = describeTrend(points);
     if (trendTip) tips.push(trendTip);
 
-    if (L && !hasCurrentExam(student)) {
+    if (L && !hasCurrentScores(student)) {
       tips.push(
-        `本次暂无${CURRENT_EXAM_NAME}成绩。下方趋势图与成绩履历展示的是以往考试，可和孩子一起回顾之前的变化，了解目前的学习状态。`
+        `本次缺考/暂无成绩。下方趋势图与成绩履历展示的是以往考试，可和孩子一起回顾之前的变化，了解目前的学习状态。`
       );
     } else if (L) {
       const totalD = fmtDelta(L["总分进退步"]);
@@ -1039,16 +1060,23 @@
     sendVisitUpdate(false);
   }, VISIT_HEARTBEAT_MS);
 
-  function renderStudent(student) {
-    els.studentName.textContent = student.name;
+  function renderStudent(student, opts) {
+    opts = opts || {};
+    bindEls();
+    if (els.studentName) els.studentName.textContent = student.name;
     const klass = (student.latest && student.latest["班级"]) || "高三年级47班";
-    els.studentClass.textContent = klass;
+    if (els.studentClass) els.studentClass.textContent = klass;
     renderLatest(student);
     renderCutLines(student);
     renderTrend(student);
     renderProgressBoard(student);
     renderParentTips(student);
     renderHistory(student);
+    if (opts.teacher) {
+      if (els.resultSection) els.resultSection.hidden = false;
+      renderGaokaoCountdown();
+      return;
+    }
     els.querySection.hidden = true;
     els.resultSection.hidden = false;
     document.body.classList.add("is-result");
@@ -1222,21 +1250,30 @@
 
   renderGaokaoCountdown();
 
-  els.form.addEventListener("submit", onSubmit);
-  els.backBtn.addEventListener("click", resetView);
-  els.downloadBtn.addEventListener("click", downloadPng);
-  const shareBtn = $("save-preview-share");
-  const closeBtn = $("save-preview-close");
-  const preview = $("save-preview");
-  if (shareBtn) shareBtn.addEventListener("click", sharePendingSave);
-  if (closeBtn) closeBtn.addEventListener("click", closeSavePreview);
-  if (preview) {
-    preview.addEventListener("click", (ev) => {
-      if (ev.target === preview) closeSavePreview();
+  if (els.form) {
+    els.form.addEventListener("submit", onSubmit);
+    if (els.backBtn) els.backBtn.addEventListener("click", resetView);
+    if (els.downloadBtn) els.downloadBtn.addEventListener("click", downloadPng);
+    const shareBtn = $("save-preview-share");
+    const closeBtn = $("save-preview-close");
+    const preview = $("save-preview");
+    if (shareBtn) shareBtn.addEventListener("click", sharePendingSave);
+    if (closeBtn) closeBtn.addEventListener("click", closeSavePreview);
+    if (preview) {
+      preview.addEventListener("click", (ev) => {
+        if (ev.target === preview) closeSavePreview();
+      });
+    }
+    loadData().catch(() => {
+      showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
     });
   }
 
-  loadData().catch(() => {
-    showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
-  });
+  window.G347Report = {
+    renderStudent,
+    destroyTrendCharts,
+    bindEls,
+    renderGaokaoCountdown,
+  };
+  document.dispatchEvent(new Event("G347Ready"));
 })();

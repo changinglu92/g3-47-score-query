@@ -274,6 +274,9 @@ def build_student_view(rec: dict) -> dict:
             "subjects": subjects,
         },
         "cutLines": cut,
+        # Public-page shape for teacher 履历 / charts (already stripped of forbidden keys).
+        "latestRecord": latest,
+        "exams": [e for e in exams if isinstance(e, dict)],
     }
 
 
