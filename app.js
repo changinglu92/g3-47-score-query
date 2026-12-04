@@ -7,6 +7,10 @@
 
   const $ = (id) => document.getElementById(id);
 
+  /** 站点当前展示的考试（成绩单 / 进退步看板 / 家长提示均以此为准）。 */
+  const CURRENT_STAGE = "高三上 第三次综合考试";
+  const CURRENT_EXAM_NAME = "第三次综合";
+
   const els = {
     form: $("query-form"),
     name: $("name-input"),
@@ -51,6 +55,11 @@
     return Array.from(new Uint8Array(buf))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
+  }
+
+  /** 该生是否有当前考试（第三次综合）的成绩记录。 */
+  function hasCurrentExam(student) {
+    return (student.exams || []).some((e) => e && e["阶段"] === CURRENT_STAGE);
   }
 
   function isEmpty(v) {
@@ -155,15 +164,22 @@
     const d = fmtDelta(L["英语总分进退步"]);
     const empty = isEmpty(L["英语总分"]);
     const dirCls = empty ? "" : d.dir === "up" || d.dir === "down" ? d.dir : "";
+    // 本次考试未拆分听说 / 英语笔试时，不展示空的拆分行。
+    const hasSplit = [L["听说"], L["听说级排"], L["英语笔试"], L["英语笔试级排"]].some(
+      (v) => !isEmpty(v)
+    );
+    const split = hasSplit
+      ? `<div class="eng-split">
+        ${miniLine("听说", L["听说"], L["听说级排"], L["听说进退步"])}
+        ${miniLine("英语笔试", L["英语笔试"], L["英语笔试级排"], L["英语笔试进退步"])}
+      </div>`
+      : "";
     return `<div class="subject subject-eng ${dirCls}">
       <div class="name">英语总分</div>
       <div class="score">${empty ? "—" : fmt(L["英语总分"])}</div>
       <div class="rank">级排 ${isEmpty(L["英语总分级排"]) ? "—" : fmt(L["英语总分级排"], 0)}</div>
       <div class="delta ${d.cls}"><span class="delta-label">进退步</span><span class="delta-value"><span class="delta-full">${d.text}</span><span class="delta-compact">${d.short}</span></span></div>
-      <div class="eng-split">
-        ${miniLine("听说", L["听说"], L["听说级排"], L["听说进退步"])}
-        ${miniLine("英语笔试", L["英语笔试"], L["英语笔试级排"], L["英语笔试进退步"])}
-      </div>
+      ${split}
     </div>`;
   }
 
@@ -181,10 +197,10 @@
 
   function renderLatest(student) {
     const L = student.latest;
-    if (!L) {
+    if (!L || !hasCurrentExam(student)) {
       els.electives.textContent = "";
       els.totalBlock.innerHTML =
-        '<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">暂无第二次综合成绩</div></div>';
+        `<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">暂无${CURRENT_EXAM_NAME}成绩</div><div class="sub">可在下方趋势图与成绩履历中查看以往考试</div></div>`;
       els.subjects.innerHTML = "";
       return;
     }
@@ -515,8 +531,13 @@
       items.push({ name: "日语", delta: L["日语进退步"], kind: "lang" });
     } else {
       items.push({ name: "英语总分", delta: L["英语总分进退步"], kind: "lang" });
-      items.push({ name: "听说", delta: L["听说进退步"], kind: "eng-part" });
-      items.push({ name: "英语笔试", delta: L["英语笔试进退步"], kind: "eng-part" });
+      // 本次未拆分听说 / 笔试时不列入看板，避免出现“暂无进退步数据：听说、英语笔试”。
+      if ([L["听说"], L["听说进退步"]].some((v) => !isEmpty(v))) {
+        items.push({ name: "听说", delta: L["听说进退步"], kind: "eng-part" });
+      }
+      if ([L["英语笔试"], L["英语笔试进退步"]].some((v) => !isEmpty(v))) {
+        items.push({ name: "英语笔试", delta: L["英语笔试进退步"], kind: "eng-part" });
+      }
     }
     return items.map((it) => {
       const d = fmtDelta(it.delta);
@@ -525,9 +546,9 @@
   }
 
   function renderProgressBoard(student) {
-    if (!student.latest) {
+    if (!student.latest || !hasCurrentExam(student)) {
       els.progressBoard.innerHTML =
-        '<p class="empty-hint">暂无第二次综合进退步数据。</p>';
+        `<p class="empty-hint">暂无${CURRENT_EXAM_NAME}进退步数据。</p>`;
       return;
     }
 
@@ -638,23 +659,27 @@
     const trendTip = describeTrend(points);
     if (trendTip) tips.push(trendTip);
 
-    if (L) {
+    if (L && !hasCurrentExam(student)) {
+      tips.push(
+        `本次暂无${CURRENT_EXAM_NAME}成绩。下方趋势图与成绩履历展示的是以往考试，可和孩子一起回顾之前的变化，了解目前的学习状态。`
+      );
+    } else if (L) {
       const totalD = fmtDelta(L["总分进退步"]);
       const rank = fmt(L["总分级排"], 0);
       if (totalD.dir === "up") {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，校方向进步 ${Math.abs(Math.round(totalD.n))} 名。请当面表扬具体努力（如错题本、定时练），比空泛夸「真棒」更有力量。`
+          `第三次综合总分级排第 ${rank} 名，校方向进步 ${Math.abs(Math.round(totalD.n))} 名。请当面表扬具体努力（如错题本、定时练），比空泛夸「真棒」更有力量。`
         );
       } else if (totalD.dir === "down") {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，校方向退步 ${Math.abs(Math.round(totalD.n))} 名。先倾听孩子感受，再一起挑 1–2 个可改进点，避免翻旧账。`
+          `第三次综合总分级排第 ${rank} 名，校方向退步 ${Math.abs(Math.round(totalD.n))} 名。先倾听孩子感受，再一起挑 1–2 个可改进点，避免翻旧账。`
         );
       } else if (totalD.n === 0) {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，较上场持平。稳住现有节奏的同时，可给自己定一个小目标（比如薄弱科周练）。`
+          `第三次综合总分级排第 ${rank} 名，较上场持平。稳住现有节奏的同时，可给自己定一个小目标（比如薄弱科周练）。`
         );
       } else {
-        tips.push(`第二次综合总分级排第 ${rank} 名。结合下方科目变化，和孩子一起看优势科与待加强科即可。`);
+        tips.push(`第三次综合总分级排第 ${rank} 名。结合下方科目变化，和孩子一起看优势科与待加强科即可。`);
       }
     }
 
@@ -821,7 +846,7 @@
         logging: false,
       });
       const link = document.createElement("a");
-      link.download = `${name}-第二次综合成绩单.png`;
+      link.download = `${name}-第三次综合成绩单.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
     } catch (err) {
