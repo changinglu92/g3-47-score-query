@@ -10,6 +10,8 @@
   /** 站点当前展示的考试（成绩单 / 进退步看板 / 家长提示均以此为准）。 */
   const CURRENT_STAGE = "高三上 第三次综合考试";
   const CURRENT_EXAM_NAME = "第三次综合";
+  // 本届高考日（北京时间）。
+  const GAOKAO = { year: 2027, month: 6, day: 7 };
 
   const els = {
     form: $("query-form"),
@@ -55,6 +57,43 @@
     return Array.from(new Uint8Array(buf))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
+  }
+
+  /** 以北京时间日历日计算距高考的整天数（高考当天为 0）。 */
+  function daysUntilGaokao() {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const [y, m, d] = today.split("-").map(Number);
+    const start = Date.UTC(y, m - 1, d);
+    const exam = Date.UTC(GAOKAO.year, GAOKAO.month - 1, GAOKAO.day);
+    return Math.round((exam - start) / 86400000);
+  }
+
+  function renderGaokaoCountdown() {
+    const days = daysUntilGaokao();
+    const dateLabel = `${GAOKAO.year}年${GAOKAO.month}月${GAOKAO.day}日`;
+    let inner;
+    if (days > 0) {
+      inner =
+        `<div class="gaokao-kicker">距高考</div>` +
+        `<div class="gaokao-days"><span>${days}</span><small>天</small></div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    } else if (days === 0) {
+      inner =
+        `<div class="gaokao-kicker">今天是高考</div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    } else {
+      inner =
+        `<div class="gaokao-kicker">高考已结束</div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    }
+    document.querySelectorAll("[data-gaokao-countdown]").forEach((el) => {
+      el.innerHTML = inner;
+    });
   }
 
   /** 该生是否有当前考试（第三次综合）的成绩记录。 */
@@ -739,19 +778,35 @@
       }
     }
 
+    const days = daysUntilGaokao();
+    const dayBit = days > 0 ? `现在距高考还有 ${days} 天，` : "";
+    if (downSubs.length) {
+      const weak = downSubs
+        .slice(0, 2)
+        .map((i) => i.name)
+        .join("、");
+      tips.push(
+        `${dayBit}正值高三一轮复习。建议把${weak}纳入每周固定时段：先回归课本和错题，再限时做同类题并订正，完成一个小闭环后再往下，避免只刷新卷、不加消化。`
+      );
+    } else {
+      tips.push(
+        `${dayBit}正值高三一轮复习。建议以教材和错题为本，每天固定一个科目走完「整理—限时练—订正」闭环，周末再做一套综合练习，比连续加时更有效。`
+      );
+    }
+
     tips.push(
       `建议亲子复盘：选一个轻松时段，让${name}自己讲「哪科最有把握、哪科最想突破」，家长只做提问与记录，共同定下周 1–2 个小行动。`
     );
 
-    // Keep 3–6 tips
+    // Keep 3–7 tips so 一轮复习与亲子复盘都能保留
     let out = tips.filter(Boolean);
-    if (out.length > 6) out = out.slice(0, 5).concat(out[out.length - 1]);
+    if (out.length > 7) out = out.slice(0, 6).concat(out[out.length - 1]);
     while (out.length < 3) {
       out.push(
         "成绩只是阶段性反馈。保持作息与情绪稳定，比单次名次更重要；有需要随时和班主任沟通。"
       );
     }
-    return out.slice(0, 6);
+    return out.slice(0, 7);
   }
 
   function renderParentTips(student) {
@@ -770,6 +825,7 @@
     renderHistory(student);
     els.querySection.hidden = true;
     els.resultSection.hidden = false;
+    document.body.classList.add("is-result");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -777,6 +833,7 @@
     destroyTrendCharts();
     els.resultSection.hidden = true;
     els.querySection.hidden = false;
+    document.body.classList.remove("is-result");
     clearError();
     els.id.value = "";
     els.name.focus();
@@ -863,6 +920,8 @@
     if (!res.ok) throw new Error("load failed");
     STUDENTS = await res.json();
   }
+
+  renderGaokaoCountdown();
 
   els.form.addEventListener("submit", onSubmit);
   els.backBtn.addEventListener("click", resetView);
