@@ -887,12 +887,72 @@
     }
   }
 
+  let pendingSave = null;
+
+  function isTouchDevice() {
+    return "ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0;
+  }
+
+  function closeSavePreview() {
+    const modal = $("save-preview");
+    const img = $("save-preview-img");
+    if (modal) modal.hidden = true;
+    document.body.classList.remove("save-preview-open");
+    if (pendingSave && pendingSave.url) {
+      URL.revokeObjectURL(pendingSave.url);
+    }
+    pendingSave = null;
+    if (img) img.removeAttribute("src");
+  }
+
+  function showSavePreview(blob, filename) {
+    const modal = $("save-preview");
+    const img = $("save-preview-img");
+    if (!modal || !img) return false;
+    if (pendingSave && pendingSave.url) URL.revokeObjectURL(pendingSave.url);
+    const url = URL.createObjectURL(blob);
+    pendingSave = { blob, url, filename };
+    img.src = url;
+    modal.hidden = false;
+    document.body.classList.add("save-preview-open");
+    modal.scrollTop = 0;
+    return true;
+  }
+
+  async function sharePendingSave() {
+    if (!pendingSave) return;
+    const { blob, url, filename } = pendingSave;
+    const file = new File([blob], filename, { type: "image/png" });
+    const canFileShare =
+      typeof navigator.share === "function" &&
+      (!navigator.canShare || navigator.canShare({ files: [file] }));
+    if (canFileShare) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        console.error(err);
+      }
+    }
+    // 分享不可用时，尝试触发下载；手机上仍可长按预览图保存
+    try {
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = url;
+      link.click();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   async function downloadPng() {
     if (typeof html2canvas !== "function") {
       alert("图片组件加载中，请稍后再试。");
       return;
     }
     const name = els.studentName.textContent || "成绩";
+    const filename = `${name}-第三次综合成绩单.png`;
     els.downloadBtn.disabled = true;
     els.downloadBtn.textContent = "生成中…";
     try {
@@ -902,16 +962,24 @@
         useCORS: true,
         logging: false,
       });
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png");
+      });
+      if (isTouchDevice() && showSavePreview(blob, filename)) {
+        return;
+      }
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `${name}-第三次综合成绩单.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.download = filename;
+      link.href = url;
       link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
       console.error(err);
       alert("生成图片失败，请换个浏览器再试。");
     } finally {
       els.downloadBtn.disabled = false;
-      els.downloadBtn.textContent = "下载整页成绩图";
+      els.downloadBtn.textContent = "保存整页成绩图";
     }
   }
 
@@ -926,6 +994,16 @@
   els.form.addEventListener("submit", onSubmit);
   els.backBtn.addEventListener("click", resetView);
   els.downloadBtn.addEventListener("click", downloadPng);
+  const shareBtn = $("save-preview-share");
+  const closeBtn = $("save-preview-close");
+  const preview = $("save-preview");
+  if (shareBtn) shareBtn.addEventListener("click", sharePendingSave);
+  if (closeBtn) closeBtn.addEventListener("click", closeSavePreview);
+  if (preview) {
+    preview.addEventListener("click", (ev) => {
+      if (ev.target === preview) closeSavePreview();
+    });
+  }
 
   loadData().catch(() => {
     showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
