@@ -1204,21 +1204,56 @@
     }
   }
 
+  /** 文件名只保留姓名汉字/字母，避免带入身份证号或考号。 */
+  function safeScoreFilename(name) {
+    const cleaned = String(name || "")
+      .replace(/[^\u4e00-\u9fff·•]/g, "")
+      .slice(0, 20);
+    return `${cleaned || "学生"}-第三次综合考试成绩.png`;
+  }
+
   async function downloadPng() {
     if (typeof html2canvas !== "function") {
       alert("图片组件加载中，请稍后再试。");
       return;
     }
-    const name = els.studentName.textContent || "成绩";
-    const filename = `${name}-第三次综合成绩单.png`;
-    els.downloadBtn.disabled = true;
-    els.downloadBtn.textContent = "生成中…";
+    bindEls();
+    if (!els.capture) {
+      alert("成绩内容尚未加载完成，请稍后再试。");
+      return;
+    }
+    const name = (els.studentName && els.studentName.textContent) || "学生";
+    const filename = safeScoreFilename(name);
+    if (els.downloadBtn) {
+      els.downloadBtn.disabled = true;
+      els.downloadBtn.textContent = "生成中…";
+    }
+    const reportEl = document.querySelector(".teacher-report");
+    const prevReportCss = reportEl ? reportEl.style.cssText : "";
     try {
+      if (reportEl) reportEl.style.overflow = "visible";
       const canvas = await html2canvas(els.capture, {
         backgroundColor: "#f3f6fb",
         scale: Math.min(2, window.devicePixelRatio || 2),
         useCORS: true,
         logging: false,
+        onclone: (doc) => {
+          const clonedReport = doc.querySelector(".teacher-report");
+          if (clonedReport) {
+            clonedReport.style.overflow = "visible";
+            clonedReport.style.position = "static";
+            clonedReport.style.inset = "auto";
+            clonedReport.style.height = "auto";
+            clonedReport.style.maxHeight = "none";
+          }
+          const hideIds = ["score-close", "download-btn", "teacher-report-error"];
+          hideIds.forEach((id) => {
+            const el = doc.getElementById(id);
+            if (el) el.style.display = "none";
+          });
+          const bar = doc.querySelector(".teacher-report-bar");
+          if (bar) bar.style.display = "none";
+        },
       });
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png");
@@ -1231,14 +1266,18 @@
       link.download = filename;
       link.href = url;
       link.click();
+      // 仅家长查询会话才会记「已保存」；教师后台不启动 visit。
       markVisitSaved();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
       console.error(err);
       alert("生成图片失败，请换个浏览器再试。");
     } finally {
-      els.downloadBtn.disabled = false;
-      els.downloadBtn.textContent = "保存整页成绩图";
+      if (reportEl) reportEl.style.cssText = prevReportCss;
+      if (els.downloadBtn) {
+        els.downloadBtn.disabled = false;
+        els.downloadBtn.textContent = "保存整页成绩图";
+      }
     }
   }
 
@@ -1250,9 +1289,7 @@
 
   renderGaokaoCountdown();
 
-  if (els.form) {
-    els.form.addEventListener("submit", onSubmit);
-    if (els.backBtn) els.backBtn.addEventListener("click", resetView);
+  function bindSaveUi() {
     if (els.downloadBtn) els.downloadBtn.addEventListener("click", downloadPng);
     const shareBtn = $("save-preview-share");
     const closeBtn = $("save-preview-close");
@@ -1264,16 +1301,24 @@
         if (ev.target === preview) closeSavePreview();
       });
     }
+  }
+
+  if (els.form) {
+    els.form.addEventListener("submit", onSubmit);
+    if (els.backBtn) els.backBtn.addEventListener("click", resetView);
     loadData().catch(() => {
       showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
     });
   }
+  bindSaveUi();
 
   window.G347Report = {
     renderStudent,
     destroyTrendCharts,
     bindEls,
     renderGaokaoCountdown,
+    downloadPng,
+    closeSavePreview,
   };
   document.dispatchEvent(new Event("G347Ready"));
 })();

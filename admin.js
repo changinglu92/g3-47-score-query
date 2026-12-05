@@ -106,6 +106,9 @@
   }
 
   function closeStudentReport() {
+    if (window.G347Report && typeof G347Report.closeSavePreview === "function") {
+      G347Report.closeSavePreview();
+    }
     if (window.G347Report && typeof G347Report.destroyTrendCharts === "function") {
       G347Report.destroyTrendCharts();
     }
@@ -238,7 +241,16 @@
   });
   $("score-close").addEventListener("click", closeStudentReport);
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && report && !report.hidden) closeStudentReport();
+    if (ev.key !== "Escape") return;
+    const preview = $("save-preview");
+    if (preview && !preview.hidden) {
+      if (window.G347Report && typeof G347Report.closeSavePreview === "function") {
+        G347Report.closeSavePreview();
+      }
+      ev.preventDefault();
+      return;
+    }
+    if (report && !report.hidden) closeStudentReport();
   });
 
   loadStats()

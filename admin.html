@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>请输入密码</title>
-  <link rel="stylesheet" href="styles.css?v=20261205b" />
+  <link rel="stylesheet" href="styles.css?v=20261205c" />
   <style>
     .admin-wrap { max-width: 720px; margin: 0 auto; }
     .login-card { max-width: 400px; margin: 48px auto 16px; }
@@ -150,9 +150,15 @@
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
-      padding: 8px 0 12px;
+      padding: 8px 0 10px;
       background: #f3f6fb;
     }
+    .teacher-report-bar .btn {
+      flex: 1 1 auto;
+      min-width: 8.5em;
+    }
+    .teacher-view-tag { margin: 0 0 10px; }
+    .save-preview { z-index: 120; }
     .teacher-report-error {
       color: #b91c1c;
       font-size: 0.92rem;
@@ -215,8 +221,9 @@
     <div class="teacher-report-inner">
       <div class="teacher-report-bar">
         <button type="button" class="btn ghost" id="score-close">返回名单</button>
-        <span class="tag soft">教师查看 · 不记入查询</span>
+        <button type="button" class="btn primary" id="download-btn">保存整页成绩图</button>
       </div>
+      <p class="teacher-view-tag"><span class="tag soft">教师查看 · 不记入查询，保存也不会记入「已保存」</span></p>
       <p id="teacher-report-error" class="teacher-report-error" hidden></p>
       <div id="capture-area" class="capture-area">
         <div class="card student-header">
@@ -318,8 +325,18 @@
     </div>
   </section>
 
+  <div id="save-preview" class="save-preview" hidden>
+    <div class="save-preview-card">
+      <p class="save-preview-tip">长按下方图片，选择「存储图像」，即可保存到相册。也可以点按钮，用系统菜单保存或转发。</p>
+      <img id="save-preview-img" alt="成绩单预览" />
+      <button type="button" class="btn primary" id="save-preview-share">分享或存到相册</button>
+      <button type="button" class="btn ghost" id="save-preview-close">关闭</button>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
-  <script src="app.js?v=20261205b" defer></script>
-  <script src="admin.js?v=20261205b" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="app.js?v=20261205c" defer></script>
+  <script src="admin.js?v=20261205c" defer></script>
 </body>
 </html>
