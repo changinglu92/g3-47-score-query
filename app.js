@@ -7,33 +7,46 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const els = {
-    form: $("query-form"),
-    name: $("name-input"),
-    id: $("id-input"),
-    btn: $("query-btn"),
-    error: $("error-msg"),
-    querySection: $("query-section"),
-    resultSection: $("result-section"),
-    backBtn: $("back-btn"),
-    downloadBtn: $("download-btn"),
-    studentName: $("student-name"),
-    studentClass: $("student-class"),
-    electives: $("electives"),
-    totalBlock: $("total-block"),
-    subjects: $("subjects"),
-    historyBody: $("history-body"),
-    examCount: $("exam-count"),
-    langCol: $("lang-col"),
-    scienceCol: $("science-col"),
-    capture: $("capture-area"),
-    trendCanvas: $("trend-chart"),
-    trendEmpty: $("trend-empty"),
-    rankTrendCanvas: $("rank-trend-chart"),
-    rankTrendEmpty: $("rank-trend-empty"),
-    progressBoard: $("progress-board"),
-    parentTips: $("parent-tips"),
-  };
+  /** 站点当前展示的考试（成绩单 / 进退步看板 / 家长提示均以此为准）。 */
+  const CURRENT_STAGE = "高三上 第三次综合考试";
+  const CURRENT_EXAM_NAME = "第三次综合";
+  // 本届高考日（北京时间）。
+  const GAOKAO = { year: 2027, month: 6, day: 7 };
+
+  let els = {};
+
+  function bindEls() {
+    els = {
+      form: $("query-form"),
+      name: $("name-input"),
+      id: $("id-input"),
+      btn: $("query-btn"),
+      error: $("error-msg"),
+      querySection: $("query-section"),
+      resultSection: $("result-section"),
+      backBtn: $("back-btn"),
+      downloadBtn: $("download-btn"),
+      studentName: $("student-name"),
+      studentClass: $("student-class"),
+      electives: $("electives"),
+      totalBlock: $("total-block"),
+      subjects: $("subjects"),
+      historyBody: $("history-body"),
+      examCount: $("exam-count"),
+      langCol: $("lang-col"),
+      scienceCol: $("science-col"),
+      capture: $("capture-area"),
+      trendCanvas: $("trend-chart"),
+      trendEmpty: $("trend-empty"),
+      rankTrendCanvas: $("rank-trend-chart"),
+      rankTrendEmpty: $("rank-trend-empty"),
+      progressBoard: $("progress-board"),
+      parentTips: $("parent-tips"),
+    };
+    return els;
+  }
+
+  bindEls();
 
   function showError(msg) {
     els.error.hidden = false;
@@ -51,6 +64,60 @@
     return Array.from(new Uint8Array(buf))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
+  }
+
+  /** 以北京时间日历日计算距高考的整天数（高考当天为 0）。 */
+  function daysUntilGaokao() {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const [y, m, d] = today.split("-").map(Number);
+    const start = Date.UTC(y, m - 1, d);
+    const exam = Date.UTC(GAOKAO.year, GAOKAO.month - 1, GAOKAO.day);
+    return Math.round((exam - start) / 86400000);
+  }
+
+  function renderGaokaoCountdown() {
+    const days = daysUntilGaokao();
+    const dateLabel = `${GAOKAO.year}年${GAOKAO.month}月${GAOKAO.day}日`;
+    let inner;
+    if (days > 0) {
+      inner =
+        `<div class="gaokao-kicker">距高考</div>` +
+        `<div class="gaokao-days"><span>${days}</span><small>天</small></div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    } else if (days === 0) {
+      inner =
+        `<div class="gaokao-kicker">今天是高考</div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    } else {
+      inner =
+        `<div class="gaokao-kicker">高考已结束</div>` +
+        `<div class="gaokao-date">${dateLabel}</div>`;
+    }
+    document.querySelectorAll("[data-gaokao-countdown]").forEach((el) => {
+      el.innerHTML = inner;
+    });
+  }
+
+  function isAbsentValue(v) {
+    return typeof v === "string" && v.includes("缺考");
+  }
+
+  /** 该生是否有当前考试（第三次综合）的成绩记录（含缺考登记）。 */
+  function hasCurrentExam(student) {
+    if ((student.exams || []).some((e) => e && e["阶段"] === CURRENT_STAGE)) return true;
+    const L = student.latest;
+    return !!(L && isAbsentValue(L["总分"]));
+  }
+
+  /** 当前考试是否有可用分数（缺考或未登记则否）。 */
+  function hasCurrentScores(student) {
+    const L = student.latest;
+    return !!(L && hasCurrentExam(student) && numOrNull(L["总分"]) !== null);
   }
 
   function isEmpty(v) {
@@ -155,15 +222,22 @@
     const d = fmtDelta(L["英语总分进退步"]);
     const empty = isEmpty(L["英语总分"]);
     const dirCls = empty ? "" : d.dir === "up" || d.dir === "down" ? d.dir : "";
+    // 本次考试未拆分听说 / 英语笔试时，不展示空的拆分行。
+    const hasSplit = [L["听说"], L["听说级排"], L["英语笔试"], L["英语笔试级排"]].some(
+      (v) => !isEmpty(v)
+    );
+    const split = hasSplit
+      ? `<div class="eng-split">
+        ${miniLine("听说", L["听说"], L["听说级排"], L["听说进退步"])}
+        ${miniLine("英语笔试", L["英语笔试"], L["英语笔试级排"], L["英语笔试进退步"])}
+      </div>`
+      : "";
     return `<div class="subject subject-eng ${dirCls}">
       <div class="name">英语总分</div>
       <div class="score">${empty ? "—" : fmt(L["英语总分"])}</div>
       <div class="rank">级排 ${isEmpty(L["英语总分级排"]) ? "—" : fmt(L["英语总分级排"], 0)}</div>
       <div class="delta ${d.cls}"><span class="delta-label">进退步</span><span class="delta-value"><span class="delta-full">${d.text}</span><span class="delta-compact">${d.short}</span></span></div>
-      <div class="eng-split">
-        ${miniLine("听说", L["听说"], L["听说级排"], L["听说进退步"])}
-        ${miniLine("英语笔试", L["英语笔试"], L["英语笔试级排"], L["英语笔试进退步"])}
-      </div>
+      ${split}
     </div>`;
   }
 
@@ -179,12 +253,109 @@
     </div>`;
   }
 
+  /**
+   * 2027届高三第一学期第三次统测分数线（参考）。
+   * 本班为历史方向，选考总分对照「历史总分」线（不使用物理总分线）。
+   * 本科线官方只公布了总分，没有单科线。
+   */
+  const CUT_LINES = {
+    total: { label: "选考总分", double: 589, special: 528, undergrad: 323 },
+    subjects: {
+      语文: { double: 115, special: 106 },
+      数学: { double: 124, special: 99 },
+      英语: { double: 128, special: 105 },
+      日语: { double: 132, special: 113 },
+      历史: { double: 84, special: 75 },
+      政治: { double: 92, special: 80 },
+      生物: { double: 94, special: 83 },
+      化学: { double: 91, special: 78 },
+    },
+  };
+
+  /** 成绩与某条分数线的差距文案。 */
+  function cutGap(score, line) {
+    const diff = Math.round((score - line) * 100) / 100;
+    if (diff > 0) return { text: `高出 ${diff} 分`, cls: "ahead" };
+    if (diff < 0) return { text: `差 ${Math.abs(diff)} 分`, cls: "behind" };
+    return { text: "刚好达到", cls: "even" };
+  }
+
+  function cutCell(lineName, line, score) {
+    const g = cutGap(score, line);
+    return `<div class="cut-cell ${g.cls}">
+      <span class="cut-line-name">${lineName}</span>
+      <span class="cut-line-num">${line}</span>
+      <span class="cut-gap">${g.text}</span>
+    </div>`;
+  }
+
+  function cutItem(label, score, lines, isTotal, sub) {
+    const cells = [
+      cutCell("双一流线", lines.double, score),
+      cutCell("特控线", lines.special, score),
+    ];
+    if (isTotal && typeof lines.undergrad === "number") {
+      cells.push(cutCell("本科线", lines.undergrad, score));
+    }
+    return `<div class="cut-item${isTotal ? " cut-item-total" : ""}">
+      <div class="cut-item-head">
+        <span class="cut-item-name">${label}${sub ? `<small>${sub}</small>` : ""}</span>
+        <span class="cut-item-score"><small>本次</small>${fmt(score)}</span>
+      </div>
+      <div class="cut-cells cols-${cells.length}">${cells.join("")}</div>
+    </div>`;
+  }
+
+  /** 分数线对照：只对照该生本次确实有成绩的项目。 */
+  function renderCutLines(student) {
+    const card = $("cutline-card");
+    const body = $("cutline-body");
+    if (!card || !body) return;
+    const L = student.latest;
+    if (!L || !hasCurrentScores(student)) {
+      body.innerHTML = "";
+      card.hidden = true;
+      return;
+    }
+
+    const items = [];
+    const total = numOrNull(L["总分"]);
+    if (total !== null) {
+      items.push(cutItem("选考总分", total, CUT_LINES.total, true, "历史方向"));
+    }
+
+    const isJp = student.langLabel === "日语";
+    const sci = scienceElective(student);
+    const subjects = [
+      { label: "语文", score: L["语文"] },
+      { label: "数学", score: L["数学"] },
+      isJp ? { label: "日语", score: L["日语"] } : { label: "英语", score: L["英语总分"] },
+      { label: "历史", score: L["历史"] },
+      { label: "政治", score: L["政治"] },
+      { label: sci.label, score: sci.latestScore(L) },
+    ];
+    for (const sub of subjects) {
+      const score = numOrNull(sub.score);
+      const lines = CUT_LINES.subjects[sub.label];
+      if (score === null || !lines) continue;
+      items.push(cutItem(sub.label, score, lines, false));
+    }
+
+    if (!items.length) {
+      body.innerHTML = "";
+      card.hidden = true;
+      return;
+    }
+    body.innerHTML = items.join("");
+    card.hidden = false;
+  }
+
   function renderLatest(student) {
     const L = student.latest;
-    if (!L) {
-      els.electives.textContent = "";
+    if (!L || !hasCurrentScores(student)) {
+      els.electives.textContent = L && L["选考科目"] ? `选考：${L["选考科目"]}` : "";
       els.totalBlock.innerHTML =
-        '<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">暂无第二次综合成绩</div></div>';
+        `<div class="stat"><div class="label">提示</div><div class="value" style="font-size:1.1rem">本次缺考/暂无成绩</div><div class="sub">可在下方趋势图与成绩履历中查看以往考试</div></div>`;
       els.subjects.innerHTML = "";
       return;
     }
@@ -192,6 +363,8 @@
     els.electives.textContent = L["选考科目"] ? `选考：${L["选考科目"]}` : "";
 
     const totalDelta = fmtDelta(L["总分进退步"]);
+    const ticket = L["准考证号"];
+    const ticketLine = isEmpty(ticket) ? "" : `<div class="sub">准考证 ${ticket}</div>`;
     els.totalBlock.innerHTML = `
       <div class="stat ${totalDelta.dir}">
         <div class="label">总分</div>
@@ -206,7 +379,7 @@
       <div class="stat">
         <div class="label">班级</div>
         <div class="value" style="font-size:1.15rem">${L["班级"] || "—"}</div>
-        <div class="sub">准考证 ${L["准考证号"] || "—"}</div>
+        ${ticketLine}
       </div>
     `;
 
@@ -515,8 +688,13 @@
       items.push({ name: "日语", delta: L["日语进退步"], kind: "lang" });
     } else {
       items.push({ name: "英语总分", delta: L["英语总分进退步"], kind: "lang" });
-      items.push({ name: "听说", delta: L["听说进退步"], kind: "eng-part" });
-      items.push({ name: "英语笔试", delta: L["英语笔试进退步"], kind: "eng-part" });
+      // 本次未拆分听说 / 笔试时不列入看板，避免出现“暂无进退步数据：听说、英语笔试”。
+      if ([L["听说"], L["听说进退步"]].some((v) => !isEmpty(v))) {
+        items.push({ name: "听说", delta: L["听说进退步"], kind: "eng-part" });
+      }
+      if ([L["英语笔试"], L["英语笔试进退步"]].some((v) => !isEmpty(v))) {
+        items.push({ name: "英语笔试", delta: L["英语笔试进退步"], kind: "eng-part" });
+      }
     }
     return items.map((it) => {
       const d = fmtDelta(it.delta);
@@ -525,9 +703,9 @@
   }
 
   function renderProgressBoard(student) {
-    if (!student.latest) {
+    if (!student.latest || !hasCurrentScores(student)) {
       els.progressBoard.innerHTML =
-        '<p class="empty-hint">暂无第二次综合进退步数据。</p>';
+        `<p class="empty-hint">本次缺考/暂无成绩，暂无${CURRENT_EXAM_NAME}进退步数据。</p>`;
       return;
     }
 
@@ -638,23 +816,27 @@
     const trendTip = describeTrend(points);
     if (trendTip) tips.push(trendTip);
 
-    if (L) {
+    if (L && !hasCurrentScores(student)) {
+      tips.push(
+        `本次缺考/暂无成绩。下方趋势图与成绩履历展示的是以往考试，可和孩子一起回顾之前的变化，了解目前的学习状态。`
+      );
+    } else if (L) {
       const totalD = fmtDelta(L["总分进退步"]);
       const rank = fmt(L["总分级排"], 0);
       if (totalD.dir === "up") {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，校方向进步 ${Math.abs(Math.round(totalD.n))} 名。请当面表扬具体努力（如错题本、定时练），比空泛夸「真棒」更有力量。`
+          `第三次综合总分级排第 ${rank} 名，校方向进步 ${Math.abs(Math.round(totalD.n))} 名。请当面表扬具体努力（如错题本、定时练），比空泛夸「真棒」更有力量。`
         );
       } else if (totalD.dir === "down") {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，校方向退步 ${Math.abs(Math.round(totalD.n))} 名。先倾听孩子感受，再一起挑 1–2 个可改进点，避免翻旧账。`
+          `第三次综合总分级排第 ${rank} 名，校方向退步 ${Math.abs(Math.round(totalD.n))} 名。先倾听孩子感受，再一起挑 1–2 个可改进点，避免翻旧账。`
         );
       } else if (totalD.n === 0) {
         tips.push(
-          `第二次综合总分级排第 ${rank} 名，较上场持平。稳住现有节奏的同时，可给自己定一个小目标（比如薄弱科周练）。`
+          `第三次综合总分级排第 ${rank} 名，较上场持平。稳住现有节奏的同时，可给自己定一个小目标（比如薄弱科周练）。`
         );
       } else {
-        tips.push(`第二次综合总分级排第 ${rank} 名。结合下方科目变化，和孩子一起看优势科与待加强科即可。`);
+        tips.push(`第三次综合总分级排第 ${rank} 名。结合下方科目变化，和孩子一起看优势科与待加强科即可。`);
       }
     }
 
@@ -714,19 +896,35 @@
       }
     }
 
+    const days = daysUntilGaokao();
+    const dayBit = days > 0 ? `现在距高考还有 ${days} 天，` : "";
+    if (downSubs.length) {
+      const weak = downSubs
+        .slice(0, 2)
+        .map((i) => i.name)
+        .join("、");
+      tips.push(
+        `${dayBit}正值高三一轮复习。建议把${weak}纳入每周固定时段：先回归课本和错题，再限时做同类题并订正，完成一个小闭环后再往下，避免只刷新卷、不加消化。`
+      );
+    } else {
+      tips.push(
+        `${dayBit}正值高三一轮复习。建议以教材和错题为本，每天固定一个科目走完「整理—限时练—订正」闭环，周末再做一套综合练习，比连续加时更有效。`
+      );
+    }
+
     tips.push(
-      `建议亲子复盘：选一个轻松时段，让${name}自己讲「哪科最有把握、哪科最想突破」，家长只做提问与记录，共同定下周 1–2 个小行动。另请留意：10 月 29 日高三家长会（具体时间地点另行通知），欢迎到场交流。`
+      `建议亲子复盘：选一个轻松时段，让${name}自己讲「哪科最有把握、哪科最想突破」，家长只做提问与记录，共同定下周 1–2 个小行动。`
     );
 
-    // Keep 3–6 tips
+    // Keep 3–7 tips so 一轮复习与亲子复盘都能保留
     let out = tips.filter(Boolean);
-    if (out.length > 6) out = out.slice(0, 5).concat(out[out.length - 1]);
+    if (out.length > 7) out = out.slice(0, 6).concat(out[out.length - 1]);
     while (out.length < 3) {
       out.push(
         "成绩只是阶段性反馈。保持作息与情绪稳定，比单次名次更重要；有需要随时和班主任沟通。"
       );
     }
-    return out.slice(0, 6);
+    return out.slice(0, 7);
   }
 
   function renderParentTips(student) {
@@ -734,24 +932,164 @@
     els.parentTips.innerHTML = tips.map((t) => `<li>${t}</li>`).join("");
   }
 
-  function renderStudent(student) {
-    els.studentName.textContent = student.name;
+  // ---- 停留时长 / 是否保存（只上报姓名、随机 visitId、可见停留秒数、是否点过保存）----
+  const VISIT_HEARTBEAT_MS = 15000;
+  // 两次计时之间若间隔过大（如设备休眠、页面被冻结），这一段不计入停留。
+  const VISIT_MAX_TICK_GAP_MS = 60000;
+  let visit = null;
+
+  function newVisitId() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function pageIsVisible() {
+    return document.visibilityState !== "hidden";
+  }
+
+  function visitTick() {
+    if (!visit) return;
+    const now = Date.now();
+    if (visit.runningSince != null) {
+      const gap = now - visit.lastTick;
+      if (gap > 0 && gap <= VISIT_MAX_TICK_GAP_MS) visit.visibleMs += gap;
+    }
+    visit.lastTick = now;
+  }
+
+  function visitPause() {
+    if (!visit) return;
+    visitTick();
+    visit.runningSince = null;
+  }
+
+  function visitResume() {
+    if (!visit || !pageIsVisible() || visit.runningSince != null) return;
+    visit.lastTick = Date.now();
+    visit.runningSince = visit.lastTick;
+  }
+
+  function visitDwellSeconds() {
+    if (!visit) return 0;
+    visitTick();
+    return Math.floor(visit.visibleMs / 1000);
+  }
+
+  function postJson(path, body, useBeacon) {
+    const text = JSON.stringify(body);
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        const blob = new Blob([text], { type: "application/json" });
+        if (navigator.sendBeacon(path, blob)) return;
+      } catch (e) {}
+    }
+    try {
+      fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: text,
+        credentials: "same-origin",
+        keepalive: true,
+      }).catch(() => {});
+    } catch (e) {}
+  }
+
+  function sendVisitUpdate(useBeacon) {
+    if (!visit || !visit.name) return;
+    const body = {
+      name: visit.name,
+      visitId: visit.visitId,
+      dwellSeconds: visitDwellSeconds(),
+    };
+    if (visit.saved) body.saved = true;
+    postJson("api/log/update", body, useBeacon);
+  }
+
+  function startVisit(name) {
+    endVisit(true);
+    if (!name) return;
+    const now = Date.now();
+    visit = {
+      name,
+      visitId: newVisitId(),
+      visibleMs: 0,
+      lastTick: now,
+      runningSince: pageIsVisible() ? now : null,
+      saved: false,
+    };
+    postJson("api/log", { name, visitId: visit.visitId, tracked: true }, false);
+  }
+
+  function endVisit(sendFinal) {
+    if (!visit) return;
+    visitPause();
+    if (sendFinal) sendVisitUpdate(true);
+    visit = null;
+  }
+
+  function markVisitSaved() {
+    if (!visit || visit.saved) return;
+    visit.saved = true;
+    sendVisitUpdate(false);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!visit) return;
+    if (pageIsVisible()) {
+      visitResume();
+    } else {
+      visitPause();
+      sendVisitUpdate(true);
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (!visit) return;
+    visitPause();
+    sendVisitUpdate(true);
+  });
+  window.addEventListener("pageshow", () => {
+    visitResume();
+  });
+  setInterval(() => {
+    if (!visit || visit.runningSince == null) return;
+    sendVisitUpdate(false);
+  }, VISIT_HEARTBEAT_MS);
+
+  function renderStudent(student, opts) {
+    opts = opts || {};
+    bindEls();
+    if (els.studentName) els.studentName.textContent = student.name;
     const klass = (student.latest && student.latest["班级"]) || "高三年级47班";
-    els.studentClass.textContent = klass;
+    if (els.studentClass) els.studentClass.textContent = klass;
     renderLatest(student);
+    renderCutLines(student);
     renderTrend(student);
     renderProgressBoard(student);
     renderParentTips(student);
     renderHistory(student);
+    if (opts.teacher) {
+      if (els.resultSection) els.resultSection.hidden = false;
+      renderGaokaoCountdown();
+      return;
+    }
     els.querySection.hidden = true;
     els.resultSection.hidden = false;
+    document.body.classList.add("is-result");
+    startVisit(student.name);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function resetView() {
+    endVisit(true);
     destroyTrendCharts();
     els.resultSection.hidden = true;
     els.querySection.hidden = false;
+    document.body.classList.remove("is-result");
     clearError();
     els.id.value = "";
     els.name.focus();
@@ -805,31 +1143,141 @@
     }
   }
 
+  let pendingSave = null;
+
+  function isTouchDevice() {
+    return "ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0;
+  }
+
+  function closeSavePreview() {
+    const modal = $("save-preview");
+    const img = $("save-preview-img");
+    if (modal) modal.hidden = true;
+    document.body.classList.remove("save-preview-open");
+    if (pendingSave && pendingSave.url) {
+      URL.revokeObjectURL(pendingSave.url);
+    }
+    pendingSave = null;
+    if (img) img.removeAttribute("src");
+  }
+
+  function showSavePreview(blob, filename) {
+    const modal = $("save-preview");
+    const img = $("save-preview-img");
+    if (!modal || !img) return false;
+    if (pendingSave && pendingSave.url) URL.revokeObjectURL(pendingSave.url);
+    const url = URL.createObjectURL(blob);
+    pendingSave = { blob, url, filename };
+    img.src = url;
+    modal.hidden = false;
+    document.body.classList.add("save-preview-open");
+    modal.scrollTop = 0;
+    return true;
+  }
+
+  async function sharePendingSave() {
+    if (!pendingSave) return;
+    const { blob, url, filename } = pendingSave;
+    const file = new File([blob], filename, { type: "image/png" });
+    const canFileShare =
+      typeof navigator.share === "function" &&
+      (!navigator.canShare || navigator.canShare({ files: [file] }));
+    if (canFileShare) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        markVisitSaved();
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        console.error(err);
+      }
+    }
+    // 分享不可用时，尝试触发下载；手机上仍可长按预览图保存
+    try {
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = url;
+      link.click();
+      markVisitSaved();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  /** 文件名只保留姓名汉字/字母，避免带入身份证号或考号。 */
+  function safeScoreFilename(name) {
+    const cleaned = String(name || "")
+      .replace(/[^\u4e00-\u9fff·•]/g, "")
+      .slice(0, 20);
+    return `${cleaned || "学生"}-第三次综合考试成绩.png`;
+  }
+
   async function downloadPng() {
     if (typeof html2canvas !== "function") {
       alert("图片组件加载中，请稍后再试。");
       return;
     }
-    const name = els.studentName.textContent || "成绩";
-    els.downloadBtn.disabled = true;
-    els.downloadBtn.textContent = "生成中…";
+    bindEls();
+    if (!els.capture) {
+      alert("成绩内容尚未加载完成，请稍后再试。");
+      return;
+    }
+    const name = (els.studentName && els.studentName.textContent) || "学生";
+    const filename = safeScoreFilename(name);
+    if (els.downloadBtn) {
+      els.downloadBtn.disabled = true;
+      els.downloadBtn.textContent = "生成中…";
+    }
+    const reportEl = document.querySelector(".teacher-report");
+    const prevReportCss = reportEl ? reportEl.style.cssText : "";
     try {
+      if (reportEl) reportEl.style.overflow = "visible";
       const canvas = await html2canvas(els.capture, {
         backgroundColor: "#f3f6fb",
         scale: Math.min(2, window.devicePixelRatio || 2),
         useCORS: true,
         logging: false,
+        onclone: (doc) => {
+          const clonedReport = doc.querySelector(".teacher-report");
+          if (clonedReport) {
+            clonedReport.style.overflow = "visible";
+            clonedReport.style.position = "static";
+            clonedReport.style.inset = "auto";
+            clonedReport.style.height = "auto";
+            clonedReport.style.maxHeight = "none";
+          }
+          const hideIds = ["score-close", "download-btn", "teacher-report-error"];
+          hideIds.forEach((id) => {
+            const el = doc.getElementById(id);
+            if (el) el.style.display = "none";
+          });
+          const bar = doc.querySelector(".teacher-report-bar");
+          if (bar) bar.style.display = "none";
+        },
       });
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png");
+      });
+      if (isTouchDevice() && showSavePreview(blob, filename)) {
+        return;
+      }
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `${name}-第二次综合成绩单.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.download = filename;
+      link.href = url;
       link.click();
+      // 仅家长查询会话才会记「已保存」；教师后台不启动 visit。
+      markVisitSaved();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
       console.error(err);
       alert("生成图片失败，请换个浏览器再试。");
     } finally {
-      els.downloadBtn.disabled = false;
-      els.downloadBtn.textContent = "下载整页成绩图";
+      if (reportEl) reportEl.style.cssText = prevReportCss;
+      if (els.downloadBtn) {
+        els.downloadBtn.disabled = false;
+        els.downloadBtn.textContent = "保存整页成绩图";
+      }
     }
   }
 
@@ -839,11 +1287,38 @@
     STUDENTS = await res.json();
   }
 
-  els.form.addEventListener("submit", onSubmit);
-  els.backBtn.addEventListener("click", resetView);
-  els.downloadBtn.addEventListener("click", downloadPng);
+  renderGaokaoCountdown();
 
-  loadData().catch(() => {
-    showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
-  });
+  function bindSaveUi() {
+    if (els.downloadBtn) els.downloadBtn.addEventListener("click", downloadPng);
+    const shareBtn = $("save-preview-share");
+    const closeBtn = $("save-preview-close");
+    const preview = $("save-preview");
+    if (shareBtn) shareBtn.addEventListener("click", sharePendingSave);
+    if (closeBtn) closeBtn.addEventListener("click", closeSavePreview);
+    if (preview) {
+      preview.addEventListener("click", (ev) => {
+        if (ev.target === preview) closeSavePreview();
+      });
+    }
+  }
+
+  if (els.form) {
+    els.form.addEventListener("submit", onSubmit);
+    if (els.backBtn) els.backBtn.addEventListener("click", resetView);
+    loadData().catch(() => {
+      showError("无法加载成绩数据（data.json），请确认文件与页面在同一目录。");
+    });
+  }
+  bindSaveUi();
+
+  window.G347Report = {
+    renderStudent,
+    destroyTrendCharts,
+    bindEls,
+    renderGaokaoCountdown,
+    downloadPng,
+    closeSavePreview,
+  };
+  document.dispatchEvent(new Event("G347Ready"));
 })();

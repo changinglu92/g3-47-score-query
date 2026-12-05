@@ -1,0 +1,6 @@
+*.pw
+__pycache__/
+*.pyc
+
+scores.sanitized.json
+scores.json

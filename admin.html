@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>请输入密码</title>
+  <link rel="stylesheet" href="styles.css?v=20261205c" />
+  <style>
+    .admin-wrap { max-width: 720px; margin: 0 auto; }
+    .login-card { max-width: 400px; margin: 48px auto 16px; }
+    .login-title {
+      text-align: center;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0 0 16px;
+    }
+    .admin-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .admin-stat {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+    }
+    .admin-stat .n {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #1e3a8a;
+    }
+    .admin-stat .l { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .query-row { margin-bottom: 10px; }
+    .query-row summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: baseline;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+    }
+    .query-row summary::-webkit-details-marker { display: none; }
+    .query-row .who { font-weight: 700; }
+    .query-row .meta { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .query-row .meta .line { display: block; }
+    .query-row .meta .line + .line { margin-top: 2px; }
+    .tag {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0 7px;
+      font-size: 0.76rem;
+      line-height: 1.6;
+      border: 1px solid transparent;
+    }
+    .tag.yes { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .tag.no { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+    .tag.unknown { background: #fff; color: #94a3b8; border-color: #e2e8f0; }
+    .visit-list li { font-variant-numeric: tabular-nums; }
+    .visit-list .v-dwell { margin-left: 6px; }
+    .visit-list .tag { margin-left: 6px; }
+    .admin-note { color: var(--muted); font-size: 0.8rem; line-height: 1.6; margin: 8px 0 0; }
+    .query-row ol {
+      margin: 6px 0 0;
+      padding: 8px 12px 8px 2rem;
+      color: var(--text);
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+    .pending-list {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      list-style: none;
+    }
+    .pending-list li {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.85rem;
+    }
+    .admin-empty { color: var(--muted); font-size: 0.92rem; }
+    .admin-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .name-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      font-weight: 700;
+      color: #1d4ed8;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .name-btn:active { opacity: 0.75; }
+    .pending-list li.pending-item {
+      padding: 0;
+      overflow: hidden;
+    }
+    .pending-list .name-btn {
+      display: inline-block;
+      padding: 4px 10px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .pending-list .name-btn:hover { color: #1d4ed8; }
+    .tap-hint { color: var(--muted); font-size: 0.8rem; margin: 0 0 10px; }
+    .teacher-report {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      background: #f3f6fb;
+      padding: 10px 12px 32px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-bottom: max(32px, env(safe-area-inset-bottom));
+    }
+    .teacher-report[hidden] { display: none !important; }
+    .teacher-report-inner { max-width: 960px; margin: 0 auto; }
+    .teacher-report-bar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 0 10px;
+      background: #f3f6fb;
+    }
+    .teacher-report-bar .btn {
+      flex: 1 1 auto;
+      min-width: 8.5em;
+    }
+    .teacher-view-tag { margin: 0 0 10px; }
+    .save-preview { z-index: 120; }
+    .teacher-report-error {
+      color: #b91c1c;
+      font-size: 0.92rem;
+      margin: 0 0 10px;
+    }
+    body.teacher-report-open { overflow: hidden; }
+
+    @media (max-width: 640px) {
+      .admin-stats { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .admin-stat .n { font-size: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page admin-wrap">
+    <section id="login-card" class="card login-card">
+      <h1 class="login-title">要输入密码</h1>
+      <form id="login-form" autocomplete="off">
+        <label class="field">
+          <span>密码</span>
+          <input id="password-input" name="password" type="password" required maxlength="64" autocomplete="current-password" />
+        </label>
+        <button type="submit" class="btn primary" id="login-btn">确定</button>
+      </form>
+      <p id="login-error" class="error-msg" hidden></p>
+    </section>
+
+    <section id="board" hidden>
+      <header class="hero">
+        <div class="hero-badge">教师后台</div>
+        <h1>查询记录</h1>
+        <p class="hero-sub">只记录成功查询的姓名、时间、停留时长和是否保存，不保存身份证号</p>
+      </header>
+      <div class="admin-bar">
+        <a class="btn ghost" href="./">返回查分页</a>
+        <button type="button" class="btn ghost" id="logout-btn">退出登录</button>
+      </div>
+      <div class="admin-stats">
+        <div class="admin-stat"><div class="n" id="stat-total">0</div><div class="l">总查询次数</div></div>
+        <div class="admin-stat"><div class="n" id="stat-queried">0</div><div class="l">已查询学生</div></div>
+        <div class="admin-stat"><div class="n" id="stat-pending">0</div><div class="l">尚未查询</div></div>
+      </div>
+      <div class="card">
+        <div class="section-title"><h3>已查询学生</h3></div>
+        <p class="tap-hint">点学生姓名可查看完整成绩履历（仅教师可见，不会记入家长查询）。点右侧可展开查询记录。</p>
+        <div id="queried-list"></div>
+        <p class="admin-note">停留时长＝成绩页在屏幕上显示的时间（切到后台或锁屏时暂停）。是否保存＝是否点过「保存整页成绩图」（电脑下载）或预览里的「分享或存到相册」并完成分享；手机上长按图片选「存储图像」无法识别。「—」表示这次查询在开始记录之前，停留和保存情况未知。</p>
+      </div>
+      <div class="card">
+        <div class="section-title"><h3>尚未查询</h3></div>
+        <p class="tap-hint">点姓名同样可查看完整履历。</p>
+        <ul id="pending-list" class="pending-list"></ul>
+      </div>
+      <p class="footer" id="generated-at"></p>
+    </section>
+
+  </div>
+
+  <section id="result-section" class="teacher-report result" hidden>
+    <div class="teacher-report-inner">
+      <div class="teacher-report-bar">
+        <button type="button" class="btn ghost" id="score-close">返回名单</button>
+        <button type="button" class="btn primary" id="download-btn">保存整页成绩图</button>
+      </div>
+      <p class="teacher-view-tag"><span class="tag soft">教师查看 · 不记入查询，保存也不会记入「已保存」</span></p>
+      <p id="teacher-report-error" class="teacher-report-error" hidden></p>
+      <div id="capture-area" class="capture-area">
+        <div class="card student-header">
+          <div>
+            <h2 id="student-name"></h2>
+            <p class="meta"><span id="student-class"></span></p>
+          </div>
+          <div class="brand">高三47班成绩查询</div>
+          <div class="gaokao-countdown compact" data-gaokao-countdown></div>
+        </div>
+
+        <div class="card report-card" id="report-card">
+          <div class="section-title">
+            <h3>第三次综合考试成绩单</h3>
+            <span class="tag" id="electives"></span>
+          </div>
+          <div class="total-block" id="total-block"></div>
+          <div class="subjects" id="subjects"></div>
+        </div>
+
+        <div class="card cutline-card" id="cutline-card" hidden>
+          <div class="section-title">
+            <h3>分数线对照</h3>
+            <span class="tag soft">第三次统测 · 仅供参考</span>
+          </div>
+          <div id="cutline-body" class="cutline-body"></div>
+          <p class="cutline-note">注：以上为「2027届高三第一学期第三次统测分数线」，仅供参考。本班为历史方向，选考总分对照历史总分线；本科线官方只公布了总分，单科没有本科线。</p>
+        </div>
+
+        <div class="card insight-card" id="trend-card">
+          <div class="section-title">
+            <h3>总分趋势</h3>
+            <span class="tag soft">最多展示 10 次有效总分</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="trend-chart" aria-label="总分趋势折线图"></canvas>
+          </div>
+          <p id="trend-empty" class="empty-hint" hidden>暂无足够的总分数据绘制趋势图。</p>
+        </div>
+
+        <div class="card insight-card" id="rank-trend-card">
+          <div class="section-title">
+            <h3>级排趋势</h3>
+            <span class="tag soft">校方向名次，越小越好</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="rank-trend-chart" aria-label="级排趋势折线图"></canvas>
+          </div>
+          <p id="rank-trend-empty" class="empty-hint" hidden>暂无足够的级排数据绘制趋势图。</p>
+        </div>
+
+        <div class="card insight-card" id="progress-card">
+          <div class="section-title">
+            <h3>进退步看板</h3>
+            <span class="tag soft">校方向名次变化</span>
+          </div>
+          <div id="progress-board" class="progress-board"></div>
+        </div>
+
+        <div class="card insight-card" id="tips-card">
+          <div class="section-title">
+            <h3>给家长的阅读提示</h3>
+            <span class="tag soft">班主任建议</span>
+          </div>
+          <ul id="parent-tips" class="parent-tips"></ul>
+        </div>
+
+        <div class="card history-card">
+          <div class="section-title">
+            <h3>成绩履历（共 <span id="exam-count">0</span> 次）</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="history-table" id="history-table">
+              <thead>
+                <tr>
+                  <th>阶段</th>
+                  <th>总分</th>
+                  <th>级排</th>
+                  <th>语文</th>
+                  <th>级排</th>
+                  <th>数学</th>
+                  <th>级排</th>
+                  <th id="lang-col">外语</th>
+                  <th>级排</th>
+                  <th>历史</th>
+                  <th>级排</th>
+                  <th>政治</th>
+                  <th>级排</th>
+                  <th id="science-col">生物</th>
+                  <th>级排</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+          <p class="table-scroll-hint">提示：成绩表可以向左右滑动（或按住横条拖动），查看全部科目与名次</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="save-preview" class="save-preview" hidden>
+    <div class="save-preview-card">
+      <p class="save-preview-tip">长按下方图片，选择「存储图像」，即可保存到相册。也可以点按钮，用系统菜单保存或转发。</p>
+      <img id="save-preview-img" alt="成绩单预览" />
+      <button type="button" class="btn primary" id="save-preview-share">分享或存到相册</button>
+      <button type="button" class="btn ghost" id="save-preview-close">关闭</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="app.js?v=20261205c" defer></script>
+  <script src="admin.js?v=20261205c" defer></script>
+</body>
+</html>

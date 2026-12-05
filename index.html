@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="description" content="高三47班高三上学期第二次综合成绩查询" />
-  <title>高三47班高三上学期第二次综合成绩查询</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="description" content="高三47班高三上学期第三次综合成绩查询" />
+  <title>高三47班高三上学期第三次综合成绩查询</title>
+  <link rel="stylesheet" href="styles.css?v=20261205c" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=20261205c" defer></script>
 </head>
 <body>
   <div class="page">
     <header class="hero">
       <div class="hero-badge">明理 · 高三</div>
-      <h1>高三47班高三上学期第二次综合成绩查询</h1>
-      <p class="hero-sub">输入姓名与身份证号查询成绩履历与第二次综合考试成绩单</p>
+      <h1>高三47班高三上学期第三次综合成绩查询</h1>
+      <p class="hero-sub">输入姓名与身份证号查询成绩履历与第三次综合考试成绩单</p>
+      <div class="gaokao-countdown" data-gaokao-countdown></div>
     </header>
 
     <section id="query-section" class="card query-card">
@@ -32,12 +33,13 @@
       </form>
       <p id="error-msg" class="error-msg" hidden></p>
       <p class="hint">身份证号仅在本机用于校验，不会上传或保存明文。</p>
+      <p class="teacher-entry"><a href="admin.html">教师后台</a></p>
     </section>
 
     <section id="result-section" class="result" hidden>
       <div class="toolbar">
         <button type="button" class="btn ghost" id="back-btn">重新查询</button>
-        <button type="button" class="btn primary" id="download-btn">下载整页成绩图</button>
+        <button type="button" class="btn primary" id="download-btn">保存整页成绩图</button>
       </div>
 
       <div id="capture-area" class="capture-area">
@@ -47,15 +49,25 @@
             <p class="meta"><span id="student-class"></span></p>
           </div>
           <div class="brand">高三47班成绩查询</div>
+          <div class="gaokao-countdown compact" data-gaokao-countdown></div>
         </div>
 
         <div class="card report-card" id="report-card">
           <div class="section-title">
-            <h3>第二次综合考试成绩单</h3>
+            <h3>第三次综合考试成绩单</h3>
             <span class="tag" id="electives"></span>
           </div>
           <div class="total-block" id="total-block"></div>
           <div class="subjects" id="subjects"></div>
+        </div>
+
+        <div class="card cutline-card" id="cutline-card" hidden>
+          <div class="section-title">
+            <h3>分数线对照</h3>
+            <span class="tag soft">第三次统测 · 仅供参考</span>
+          </div>
+          <div id="cutline-body" class="cutline-body"></div>
+          <p class="cutline-note">注：以上为「2027届高三第一学期第三次统测分数线」，仅供参考。本班为历史方向，选考总分对照历史总分线；本科线官方只公布了总分，单科没有本科线。</p>
         </div>
 
         <div class="card insight-card" id="trend-card">
@@ -124,6 +136,7 @@
               <tbody id="history-body"></tbody>
             </table>
           </div>
+          <p class="table-scroll-hint">提示：成绩表可以向左右滑动（或按住横条拖动），查看全部科目与名次</p>
         </div>
       </div>
     </section>
@@ -131,6 +144,15 @@
     <footer class="footer">
       <p>仅供本班学生与家长查询 · 数据以学校公布为准</p>
     </footer>
+  </div>
+
+  <div id="save-preview" class="save-preview" hidden>
+    <div class="save-preview-card">
+      <p class="save-preview-tip">长按下方图片，选择「存储图像」，即可保存到相册。也可以点按钮，用系统菜单保存或转发。</p>
+      <img id="save-preview-img" alt="成绩单预览" />
+      <button type="button" class="btn primary" id="save-preview-share">分享或存到相册</button>
+      <button type="button" class="btn ghost" id="save-preview-close">关闭</button>
+    </div>
   </div>
 </body>
 </html>

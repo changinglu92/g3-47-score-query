@@ -65,6 +65,80 @@ html, body {
   font-size: 0.95rem;
 }
 
+.gaokao-countdown {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 16px auto 0;
+  padding: 10px 18px;
+  max-width: 420px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1e3a8a, #312e81);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(30, 58, 138, 0.18);
+}
+
+.gaokao-kicker {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.92;
+}
+
+.gaokao-days {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.gaokao-days span {
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.gaokao-days small {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.gaokao-date {
+  font-size: 0.82rem;
+  opacity: 0.88;
+}
+
+.student-header {
+  flex-wrap: wrap;
+}
+
+.student-header .gaokao-countdown {
+  flex: 1 0 100%;
+  margin: 2px 0 0;
+  max-width: none;
+  padding: 8px 14px;
+}
+
+.student-header .gaokao-days span {
+  font-size: 1.35rem;
+}
+
+body.is-result .hero .gaokao-countdown {
+  display: none;
+}
+
+.table-scroll-hint {
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.5;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -626,6 +700,25 @@ html, body {
     padding: 0 4px;
   }
 
+  .gaokao-countdown {
+    margin-top: 12px;
+    padding: 8px 14px;
+    gap: 6px 10px;
+    border-radius: 12px;
+  }
+
+  .gaokao-kicker { font-size: 0.75rem; }
+  .gaokao-days span { font-size: 1.4rem; }
+  .gaokao-date { font-size: 0.75rem; }
+
+  .student-header .gaokao-days span { font-size: 1.25rem; }
+
+  .table-scroll-hint {
+    font-size: 0.8rem;
+    margin-top: 8px;
+    text-align: left;
+  }
+
   .card {
     padding: 12px;
     margin-bottom: 12px;
@@ -994,4 +1087,224 @@ html, body {
   .section-title h3 {
     font-size: 0.9rem;
   }
+}
+
+.save-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.62);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.save-preview[hidden] {
+  display: none !important;
+}
+
+.save-preview-card {
+  width: min(560px, 100%);
+  max-height: min(92vh, 920px);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #fff;
+  border-radius: 16px 16px 16px 16px;
+  padding: 16px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+}
+
+.save-preview-tip {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.55;
+}
+
+.save-preview-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  margin-bottom: 14px;
+  /* help iOS long-press save */
+  -webkit-touch-callout: default;
+  pointer-events: auto;
+}
+
+.save-preview-card .btn {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.save-preview-card .btn:last-child {
+  margin-bottom: 0;
+}
+
+body.save-preview-open {
+  overflow: hidden;
+}
+
+.teacher-entry {
+  margin: 14px 0 0;
+  text-align: center;
+}
+.teacher-entry a {
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.teacher-entry a:hover { color: var(--primary); text-decoration: underline; }
+
+/* —— 分数线对照（第三次统测：双一流 / 特控 / 本科）—— */
+.cutline-card[hidden] { display: none !important; }
+
+.cutline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cut-item {
+  display: grid;
+  grid-template-columns: 7.2em minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.cut-item-total {
+  background: #f5f8ff;
+  border-color: #c7d7fe;
+}
+
+.cut-item-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cut-item-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.cut-item-name small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.cut-item-score {
+  font-weight: 800;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.cut-item-score small {
+  font-weight: 500;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.cut-cells {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cut-cells.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.cut-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.cut-line-name {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.cut-line-num {
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cut-gap {
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cut-cell.ahead .cut-gap { color: var(--green); }
+.cut-cell.even .cut-gap { color: var(--primary); }
+.cut-cell.behind .cut-gap { color: #9a5b13; }
+
+.cutline-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .cutline-body { gap: 6px; }
+
+  .cut-item {
+    grid-template-columns: 5.4em minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+    border-radius: 10px;
+  }
+
+  .cut-item-name { font-size: 0.86rem; }
+  .cut-item-name small { font-size: 0.66rem; }
+  .cut-item-score { font-size: 1.08rem; }
+  .cut-item-score small { font-size: 0.66rem; margin-right: 2px; }
+
+  .cut-cells { gap: 4px; }
+
+  .cut-cell {
+    padding: 5px 2px;
+    border-radius: 8px;
+  }
+
+  .cut-line-name { font-size: 0.66rem; }
+  .cut-line-num { font-size: 0.9rem; }
+  .cut-gap { font-size: 0.7rem; }
+
+  .cutline-note { font-size: 0.74rem; }
+}
+
+@media (max-width: 360px) {
+  .cut-item {
+    grid-template-columns: 4.8em minmax(0, 1fr);
+    gap: 4px;
+    padding: 7px 6px;
+  }
+  .cut-cells { gap: 3px; }
+  .cut-gap { font-size: 0.64rem; }
 }
